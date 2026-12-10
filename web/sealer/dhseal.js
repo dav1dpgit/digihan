@@ -6,7 +6,7 @@
 "use strict";
 
 const DHS = (() => {
-  const RELEASE = "0.7.8";        // the page compares this with its own release: an older copy of this file shows up
+  const RELEASE = "0.7.9";        // the page compares this with its own release: an older copy of this file shows up
   const { hex, unhex, sha256, taggedHash, schnorrVerify, npubEncode, fingerprint } = DHV;
   const { P, N, G, mod, mul, affine, toInt, toBytes32 } = DHV.curve;
   const enc = new TextEncoder();
@@ -151,7 +151,7 @@ const DHS = (() => {
   async function draftRegistration(pub, centerPng, createdAt) {
     const ch = hex(await sha256(centerPng)), pk = hex(pub);
     const ev = { pubkey: pk, created_at: createdAt || Math.floor(Date.now() / 1000), kind: 30078,
-      tags: [["d", "digihan-center:" + ch], ["center_hash", ch], ["f", await fingerprint(pub)], ["alt", "DigiHan seal: artwork registration"]],
+      tags: [["d", "digihan-center:" + ch], ["center_hash", ch], ["f", await fingerprint(pub)], ["alt", "DigiHan seal: artwork registration"], ["t", "digihan"]],   // t (0.7.9): relays can be asked for every DigiHan record
       content: JSON.stringify({ app: "DigiHan", format: "v0.4", center_hash: ch }) };
     const id = await sha256(enc.encode(JSON.stringify([0, ev.pubkey, ev.created_at, ev.kind, ev.tags, ev.content])));
     ev.id = hex(id);

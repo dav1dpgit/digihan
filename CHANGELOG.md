@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.7.9 (2026-12-10): DigiHan records carry a label relays can be asked for
+
+* The stamping page (v30) adds `["t", "digihan"]` to the two records it sends to relays: a seal's artwork
+  registration and the optional public stamp record. Relays look up one-letter tags, so a client can ask for
+  every DigiHan record with `{"kinds": [30078], "#t": ["digihan"]}` instead of reading every kind-30078
+  record (on relay.primal.net that was 63,929 records, 453 MB, for one day). Records made before this
+  release do not carry the label; "Send again" sends a seal's stored registration as it was signed.
+  The stamp event (payload version 2) is unchanged: its id is what the signature covers.
+* Checking is unchanged: readers ignore tags they do not use, and older stamping pages that sign a
+  registration for a second device check only the `d`, `f` and `center_hash` tags.
+* The Python tools add the same tag to registrations they make.
+* The menu no longer shows "Seals in use" (0.7.8); the page is kept, unpublished, until it is finished.
+* Scanner v34 (release number only). Offline copy v20.
+
 ## v0.7.8 (2026-12-09): "Seals in use" in the menu
 
 * Stamping page v29: the menu has "Seals in use" under "Open scanner". It opens a page on digihan.org that reads

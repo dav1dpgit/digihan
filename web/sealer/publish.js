@@ -9,7 +9,7 @@
 "use strict";
 
 const DHP = (() => {
-  const RELEASE = "0.7.8";        // the page compares this with its own release, as for dhseal.js
+  const RELEASE = "0.7.9";        // the page compares this with its own release, as for dhseal.js
   const { hex, sha256 } = DHV;
   const enc = new TextEncoder();
   const DEFAULT_SERVERS = ["https://blossom.primal.net", "https://blossom.band"];
@@ -31,7 +31,7 @@ const DHP = (() => {
   async function recordTemplate(pubHex, payload, docHash, copies, at) {
     const tags = [["d", await DHV.recordD(payload)], ["x", hex(docHash)], ["payload", hex(payload)]];
     for (const c of copies || []) if (c.servers.length) tags.push(["copy", c.sha, c.type, String(c.size), ...c.servers]);
-    tags.push(["alt", "DigiHan stamp record: a seal on a document, made public"]);
+    tags.push(["alt", "DigiHan stamp record: a seal on a document, made public"], ["t", "digihan"]);   // t (0.7.9): as the registration
     return { pubkey: pubHex, created_at: at || now(), kind: 30078, tags, content: "DigiHan stamp. Document SHA-256: " + hex(docHash) + "." };
   }
   // BUD-11: created_at in the past (a minute back, for a server whose clock is behind), an expiration ahead

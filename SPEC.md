@@ -176,7 +176,8 @@ stored or published.
   * `content`: `{"app": "DigiHan", "format": "v0.3", "center_hash": "<hex>"}`
 
   Each artwork gets its own record (the `d` tag carries the hash), so old seals keep verifying after
-  a signer changes artwork. Records also carry `["f", "<key id>"]` and an `alt` tag; the draft NIP
+  a signer changes artwork. Records also carry `["f", "<key id>"]`, an `alt` tag and (from release 0.7.9)
+  `["t", "digihan"]`, so relays can be asked for every DigiHan record; the draft NIP
   ([nip/NIP-DIGIHAN.md](nip/NIP-DIGIHAN.md)) defines the full record.
 * The stamping page sends the registration to Nostr relays (`wss://relay.damus.io`, `wss://nos.lol`,
   `wss://relay.primal.net`) when a seal is made, and again when the signer asks. A relay's `OK` answer
@@ -367,6 +368,7 @@ tags       ["d", "digihan-record:" + hex(SHA-256(payload))]
            ["payload", hex(payload)]                      the ring's 78 bytes
            ["copy", hex(SHA-256(file)), mime, dec(size), server, ...]   one per public copy, OPTIONAL
            ["alt", "DigiHan stamp record: a seal on a document, made public"]
+           ["t", "digihan"]                               from release 0.7.9: relays can be asked for every DigiHan record
 content    "DigiHan stamp. Document SHA-256: " + hex(doc_hash) + "."
 ```
 

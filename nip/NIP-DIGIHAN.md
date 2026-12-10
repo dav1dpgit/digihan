@@ -32,6 +32,7 @@ An addressable event of kind `30078` (NIP-78) with these tags:
 | `center_hash` | 64 hex characters: SHA-256 of the artwork file's exact bytes | REQUIRED |
 | `f` | 16 hex characters: the key id, `SHA-256(pubkey)[0:8]` | REQUIRED. Single letter so relays index it. |
 | `alt` | `DigiHan seal: artwork registration` | RECOMMENDED (NIP-31) |
+| `t` | `digihan` | RECOMMENDED. Lets a client ask relays for every DigiHan record: `{"kinds": [30078], "#t": ["digihan"]}`. Added in release 0.7.9; earlier records do not carry it. |
 | `image` | URL of the artwork file whose SHA-256 is `center_hash` | OPTIONAL |
 
 `content` is JSON: `{"app": "DigiHan", "format": "v0.3", "center_hash": "<hex>"}`.
@@ -102,7 +103,8 @@ A client looking for registrations MUST ignore events whose `d` tag starts with 
 A signer MAY make a stamp public with a third kind-`30078` event, the **public record**, defined in
 [SPEC.md](../SPEC.md), section 13. Its `d` tag is `digihan-record:<SHA-256 of the 78-byte payload>`, and it
 carries `x` (the original's SHA-256), `payload` (the ring's 78 bytes in hex), `copy` tags for copies of the
-stamped file on Blossom servers (the file's SHA-256, its type, its size, then the servers), and `alt`. It has
+stamped file on Blossom servers (the file's SHA-256, its type, its size, then the servers), `alt`, and (from release
+0.7.9) `["t", "digihan"]`. It has
 no `f` tag, so the registration lookup below never pages through a signer's records. A reader finds it from a
 scanned seal with `{"kinds": [30078], "authors": ["<pubkey>"]}`, or by its `d` tag, and from an original with
 `{"kinds": [30078], "#x": ["<SHA-256>"]}`. The signer's Blossom server list (kind 10063, BUD-03) is published

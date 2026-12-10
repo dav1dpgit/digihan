@@ -118,7 +118,7 @@ def register_center(sk: bytes, pubkey: bytes, art_bytes: bytes, image_url: str =
     a scanned seal can ask relays for the record ({"kinds": [30078], "#f": [key_id]})."""
     ch = sha256(art_bytes).hex()
     tags = [["d", "digihan-center:" + ch], ["center_hash", ch], ["f", fingerprint(pubkey).hex()],
-            ["alt", "DigiHan seal: artwork registration"]]
+            ["alt", "DigiHan seal: artwork registration"], ["t", "digihan"]]   # t (0.7.9): relays can be asked for every DigiHan record
     if image_url:
         tags.append(["image", image_url])
     ev = {"pubkey": pubkey.hex(), "created_at": int(time.time()), "kind": 30078, "tags": tags,
