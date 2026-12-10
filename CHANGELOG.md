@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.7.10 (2026-12-10): "Your name (optional)"
+
+* Stamping page v31: the name box's heading says the name is optional: "Your name (optional)".
+* Scanner v34 (release number only). Offline copy v21.
+
 ## v0.7.9 (2026-12-10): DigiHan records carry a label relays can be asked for
 
 * The stamping page (v30) adds `["t", "digihan"]` to the two records it sends to relays: a seal's artwork
