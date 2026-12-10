@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.7.8 (2026-12-09): "Seals in use" in the menu
+
+* Stamping page v29: the menu has "Seals in use" under "Open scanner". It opens a page on digihan.org that reads
+  the relays the stamping page sends artwork registrations to (relay.damus.io, nos.lol, relay.primal.net),
+  keeps the DigiHan records, checks each one's signature, and lists the public keys that are not the site's
+  sample seals or DigiHan's own.
+* Scanner v34 (release number only). Offline copy v19.
+
 ## v0.7.7 (2026-11-26): "Signature valid for this file"
 
 * Scanner v34: the headline says "Signature valid for this file" (and "· signer unknown" when the public key is
