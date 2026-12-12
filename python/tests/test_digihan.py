@@ -267,3 +267,82 @@ def test_stamp_event_version2_vector():
         assert dhsign.check_registration(se) and dhsign.is_stamp_event(se)
         assert not dhsign.verify_payload(p, doc, keyring, [se], hash_at, time_at)[0]
 
+
+
+# ---- release 0.7.11: the pages a stamped PDF shows, against the signed file inside it (pagecheck.py) ----
+FIX = os.path.join(HERE, "..", "..", "tests", "pagecheck")
+
+
+def _fix(name):
+    return open(os.path.join(FIX, name), "rb").read()
+
+
+def _seal_reader(payload_hex):
+    from PIL import Image
+    import sign_pdf
+
+    def read(pic):
+        try:
+            w, h = int(pic["/Width"]), int(pic["/Height"])
+            got, _ = dh.decode(Image.frombytes("RGB", (w, h), pic.get_data()), sign_pdf.GEOM, sign_pdf.NSYM)
+            return got.hex() == payload_hex
+        except Exception:
+            return None
+    return read
+
+
+def _payload(b):
+    import re
+    return re.search(rb"/DigiHanPayload\s*\(([0-9a-f]{156})\)", b).group(1).decode()
+
+
+def test_pagecheck_stamping_page_layout():
+    import pagecheck
+    doc = _fix("invoice.pdf")
+    r = pagecheck.check(_fix("invoice_cover.pdf"), doc)
+    assert r["status"] == "match", r["text"]
+    r = pagecheck.check(_fix("invoice_cover_edited.pdf"), doc)
+    assert r["status"] == "differ" and "page 2" in r["text"], r["text"]
+
+
+def test_pagecheck_seal_on_the_page(tmp_path):
+    import io, pagecheck, sign_pdf
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.pdfgen import canvas
+    stamped, doc = _fix("invoice_stamped.pdf"), _fix("invoice.pdf")
+    read = _seal_reader(_payload(stamped))
+    assert pagecheck.check(stamped, doc, read)["status"] == "match"
+    assert pagecheck.check(_fix("invoice_edited.pdf"), doc, read)["status"] == "differ"
+    assert pagecheck.check(stamped, doc, lambda pic: None)["status"] == "none"       # the seal picture not confirmed
+    assert pagecheck.check(stamped, doc, lambda pic: False)["status"] == "differ"     # another picture in the seal's place
+    # a stamp made now by sign_pdf.py, then a second page changed
+    sys.path.insert(0, FIX)
+    import make_fixtures
+    src = tmp_path / "two.pdf"
+    c = canvas.Canvas(str(src)); c.drawString(72, 700, "page one"); c.showPage(); c.drawString(72, 700, "page two"); c.save()
+    art = tmp_path / "art.png"; make_fixtures.artwork(str(art))
+    sk, pk = dhsign.new_key()
+    reg = dhsign.register_center(sk, pk, art.read_bytes())
+    st = sign_pdf.seal_pdf(str(src), str(tmp_path), None, dhsign.lock_key(sk, pk, "pw"), "pw", str(art), reg)
+    fresh = open(st["sealed_path"], "rb").read()
+    assert pagecheck.check(fresh, src.read_bytes(), _seal_reader(st["payload"].hex()))["status"] == "match"
+    w = PdfWriter(clone_from=st["sealed_path"]); b = io.BytesIO(); c = canvas.Canvas(b); c.drawString(72, 650, "PAID"); c.save()
+    w.pages[0].merge_page(PdfReader(io.BytesIO(b.getvalue())).pages[0]); out = io.BytesIO(); w.write(out)
+    r = pagecheck.check(out.getvalue(), src.read_bytes(), _seal_reader(st["payload"].hex()))
+    assert r["status"] == "differ" and "page 1" in r["text"], r["text"]
+
+
+def test_pagecheck_changed_after_it_was_made():
+    import pagecheck
+    stamped = _fix("invoice_stamped.pdf")
+    assert pagecheck.rewritten(stamped) is None and pagecheck.rewritten(_fix("invoice_cover.pdf")) is None
+    assert pagecheck.rewritten(stamped + b"\n1 0 obj\n<< /Type /Example >>\nendobj\n") == "a part written twice"
+
+
+def test_verify_pdf_reports_changed_pages():
+    import subprocess
+    run = lambda f: subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "verify_pdf.py"), os.path.join(FIX, f)],
+                                   capture_output=True, text=True)
+    good, bad = run("invoice_cover.pdf"), run("invoice_cover_edited.pdf")
+    assert good.returncode == 0 and "PAGES: Match" in good.stdout, good.stdout + good.stderr
+    assert bad.returncode == 2 and "THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE" in bad.stdout, bad.stdout + bad.stderr

@@ -208,6 +208,28 @@ stored or published.
 A verifier MUST present the document it checked (for a PDF, the attached original), never a different
 rendering of it. This defeats files that look different in different viewers.
 
+**The copy shown (release 0.7.11).** A stamped PDF and a stamped picture also show a copy for reading: the pages
+after a cover page, the document's own pages with the seal drawn on one of them, or the picture with the seal in a
+corner. That copy is not signed, and can be changed without touching the seal, the seal data or the attached file.
+A verifier SHOULD let the reader open the signed file itself, and SHOULD compare the pages a stamped PDF shows with
+the signed file's pages, saying plainly when they differ or were not compared. The reference rules
+(`web/scanner/pagecheck.js`, `python/pagecheck.py`):
+
+* Cover page layout: page 1 is the stamp's own page (its words are not signed; it may carry links, no other
+  actions); the pages after it are the signed file's pages, object by object (the page with what it inherits from
+  the page tree; its place in the tree, `/Parent`, is not compared), in order, with none added or missing.
+* Seal on the page: every page is the signed file's page, object by object. The seal page's drawing is the signed
+  page's drawing inside `q … Q`, followed by a drawing that places exactly one picture, upright, in the box
+  `/DigiHanSealBox` records, and that picture reads as this seal. Resources may gain only fonts, and pictures, that
+  the page's own drawing never names.
+* Anything in the document that can change what is shown and that the signed file does not have is a difference:
+  `/OpenAction`, `/AA`, `/AcroForm`, `/OCProperties`, `/Collection`, `/Names /JavaScript`.
+* The stamping tools write each object once and use no object streams. A file with an object written twice, or an
+  object stream, was changed after it was made (a PDF viewer and a checker may then read different versions of an
+  object), so a match cannot be confirmed.
+* A verifier SHOULD read every set of seal data the file holds outside attached files, and refuse a file that
+  holds more than one.
+
 ## 9. Documents (tier 1, byte-exact)
 
 v0.3 defines tier 1: `doc_hash` is over the exact bytes of the file. The reference PDF tool

@@ -235,13 +235,14 @@ def seal_cover(in_path, out_dir, kf, password, art_path, reg, sig_fields):
     lines = [f"Original file, attached unchanged: {name}",
              f"Size: {len(original):,} bytes",
              f"SHA-256: {hashlib.sha256(original).hexdigest()}",
-             f"Stamped (time stated by the signer): {when}   Key id: {dhsign.fingerprint(pk).hex()}",
+             f"Stamped (time stated by the signer): {when}   Public key id: {dhsign.fingerprint(pk).hex()}",
              "",
              "The seal below is calculated from the attached file's exact bytes.",
              "The attached file and its own electronic signatures are not modified.",
              "To check: scan the seal, open the attachment, and confirm its SHA-256 matches.",
+             "This PDF shows only this page: read the attached file itself.",
              "",
-             "DigiHan format v0.5. It proves which key signed these exact bytes; it is not a notarization."]
+             "DigiHan format v0.5. It proves which public key's private key signed these exact bytes; it is not a notarization."]
     for i, t in enumerate(lines):
         c.drawString(25 * mm, h_pt - 40 * mm - i * 5.2 * mm, t)
     c.drawImage(ImageReader(seal_path), x_mm * mm, h_pt - (y_mm + SEAL_MM) * mm,

@@ -133,6 +133,12 @@ unless you tick the two publishing boxes in step 2.
 The scanner and `verify_pdf.py` check these PDFs with nothing else needed. `sign_pdf.py --key` also takes
 a private key file saved from the page.
 
+Only the file attached inside a stamped PDF or stamped picture is signed; the pages a stamped PDF shows, and the
+picture a stamped picture shows, are a copy for reading, and could be changed without touching the seal or the
+attached file. So the scanner has "Open the signed file", which opens the exact bytes the signature matched, and it
+compares the pages a stamped PDF shows with the signed file's pages: "The pages in this PDF are NOT the signed file"
+if they differ (release 0.7.11; `web/scanner/pagecheck.js`, and `python/pagecheck.py` in `verify_pdf.py`).
+
 ## Stamp and check PDFs (Python 3.10+)
 
 ```

@@ -9,6 +9,8 @@ Checks, in order:
   2. the seal printed on the page is read optically and matches the data in the file
   3. the signature in the seal matches the attached original's exact bytes, the
      stated time, the signer's key, and the registered center art
+  4. the pages the PDF shows are the attached original's pages (release 0.7.11, pagecheck.py):
+     only the attached file is signed, so the pages shown could be changed without touching it
 --save-original writes the attached, signed original next to the stamped file so
 you can open and read exactly what was signed.
 """
@@ -141,6 +143,26 @@ if later and dhsign.parse_payload(payload)["flags"] & dhsign.FLAG_ANCHOR and lat
 if mode == "cover sheet":
     print(f"E-signature inside the attached file: {sign_pdf.esig_status(original)}")
 
+# the pages this PDF shows, against the signed file's pages (release 0.7.11): only the attached file is signed, so
+# the pages shown can be changed without touching the seal or the attached file
+import pagecheck          # noqa: E402
+from PIL import Image     # noqa: E402
+def seal_image(pic):      # is this picture (in the seal's place) the seal? True, False, or None (cannot be read)
+    try:
+        w, h = int(pic["/Width"]), int(pic["/Height"])
+        im_mode = {"/DeviceRGB": "RGB", "/DeviceGray": "L"}.get(pic.get("/ColorSpace"))
+        if im_mode is None or int(pic.get("/BitsPerComponent", 8)) != 8:
+            return None
+        got, _ = dh.decode(Image.frombytes(im_mode, (w, h), pic.get_data()).convert("RGB"), sign_pdf.GEOM, sign_pdf.NSYM)
+        return got == payload_meta
+    except Exception:
+        return None
+pages = pagecheck.check(open(a.sealed, "rb").read(), original, seal_image) if ok else None
+if pages:
+    print(f"  PAGES: {pages['text']}")
+    for n in pages["notes"]:
+        print(f"         {n}")
+
 if a.save_original:
     out = os.path.splitext(a.sealed)[0] + "_signed_original.pdf"
     if os.path.exists(out):
@@ -156,7 +178,12 @@ if problems:
         print(f"  - {p}")
     sys.exit(1)
 f = dhsign.parse_payload(payload)
-print("RESULT: VALID — the attached file is exactly what this key signed.")
+if pages and pages["status"] == "differ":
+    print("RESULT: THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE.")
+    print("        The signature is valid for the attached file, but the pages this PDF shows are not that file's pages.")
+    print("        Read the attached file (--save-original writes it out), not the pages in this PDF.")
+    sys.exit(2)
+print("RESULT: VALID — the attached file is exactly what this public key's private key signed.")
 when = lambda t: time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(t))
 if f["flags"] & dhsign.FLAG_ANCHOR and later:          # a bookended seal: both ends proven
     print(f"        Sometime between and including Block {f['ts']:,} and Block {later[0]:,} (Bitcoin), both proven:")
@@ -167,4 +194,8 @@ else:
     print(f"        Time stated by the signer: {when(f['ts'])} (not proven).")
 if later and not f["flags"] & dhsign.FLAG_ANCHOR:
     print(f"        Made no later than Bitcoin block {later[0]:,}, mined {when(later[1])} (proven: OpenTimestamps).")
+if pages and pages["status"] == "match":
+    print("        The pages this PDF shows are the signed file's pages (see PAGES above).")
+else:
+    print("        The pages this PDF shows were not confirmed against the signed file: read the attached file.")
 print("        Read the attached file: it is exactly what was signed.")

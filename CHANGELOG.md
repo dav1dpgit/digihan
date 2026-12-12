@@ -1,5 +1,32 @@
 # Changelog
 
+## v0.7.11 (2026-12-12): the pages shown, against the signed file
+
+Only the file attached inside a stamped PDF or stamped picture is signed. The pages a stamped PDF shows are a copy
+for reading, and could be changed without touching the seal, the seal data or the attached file: a stamped invoice
+reading "$100" was changed to show "$900" on its page, and `verify_pdf.py` still said VALID, because the attached
+invoice still matched.
+
+* Scanner v35: "Open the signed file", under the signature's result, opens the exact bytes the signature matched
+  (the file attached inside the stamped PDF, the stamped picture or the public copy).
+* Scanner v35: a new line compares the pages a stamped PDF shows with the signed file's pages, object by object
+  (`web/scanner/pagecheck.js`, using pdf-lib, loaded only then). If they differ, the headline is "The pages in this
+  PDF are NOT the signed file". The stamping page's layout: pages 2 on against the signed file's pages, and page 1
+  (the stamp's own page) may carry links only. `sign_pdf.py`'s seal on the page: every page against the signed
+  file's, and on the seal page only the seal may be added, in the place the file records, and it must read as this
+  seal. Scripts, an action on opening, form fields, layers or a file list the signed file does not have are a
+  difference too. A PDF changed after it was made (an object written twice, or an object stream) cannot be
+  confirmed. A stamped picture's picture, and pages showing a text file or picture redrawn, are not compared: the
+  line says so and points to "Open the signed file".
+* Scanner v35: every set of seal data a PDF holds is read, not only the first one found; a PDF holding more than one
+  is refused ("This PDF holds more than one set of seal data").
+* `verify_pdf.py`: the same comparison (`python/pagecheck.py`), as a PAGES line; if the pages differ, the result is
+  "THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE" and the exit code is 2.
+* Stamping page v32: for a PDF, the first page says "Pages 2-N are a copy of its pages for reading; the attached
+  file is what was signed." `sign_pdf.py`'s cover sheet says the PDF shows only that page, and says "public key".
+* SPEC.md section 8: the copy shown. Tests: `web/scanner/pagecheck.test.js`, four new Python tests, fixtures in
+  `tests/pagecheck`. Offline copy v24 (keeps `pagecheck.js`).
+
 ## v0.7.10 (2026-12-10): "Your name (optional)"
 
 * Stamping page v31: the name box's heading says the name is optional: "Your name (optional)".

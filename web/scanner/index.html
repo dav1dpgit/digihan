@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v34 · release <span id="relCode">0.7.10</span> · format v0.5</div>
+    <div class="v">scanner v35 · release <span id="relCode">0.7.11</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -157,7 +157,9 @@ input[type=file] { display:none; }
     <div class="next hide" id="r_next"><div class="next-h">Next step</div><p id="r_nextText"></p>
       <button class="scan-btn primary" id="nextBtn">Load the document…</button></div>
     <div class="checks" id="r_checks">
-      <div class="row"><div class="m" id="m_doc"></div><div class="v"><div class="k" id="k_doc"></div><div id="r_doc"></div></div></div>
+      <div class="row"><div class="m" id="m_doc"></div><div class="v"><div class="k" id="k_doc"></div><div id="r_doc"></div>
+        <a class="scan-btn primary hide" id="openSigned" target="_blank" rel="noopener">Open the signed file</a></div></div>
+      <div class="row hide" id="ck_pages"><div class="m" id="m_pages"></div><div class="v"><div class="k" id="k_pages"></div><div id="r_pages"></div></div></div>
       <div class="row"><div class="m" id="m_key"></div><div class="v"><div class="k" id="k_key"></div>
         <div id="r_signer"></div><div class="key hide" id="r_npub"></div>
         <button class="scan-btn primary hide" id="saveGo">Save this public key on this phone</button>
@@ -197,6 +199,7 @@ input[type=file] { display:none; }
 <script src="digihan.js"></script>
 <script src="verify.js"></script>
 <script src="ots.js"></script>
+<script src="pagecheck.js"></script>
 <script>if ("serviceWorker" in navigator && window.isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 <script>
 "use strict";
@@ -214,7 +217,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.7.10";
+const RELEASE = "0.7.11";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -255,11 +258,11 @@ async function showResult(r, inside, src) {
               tsText: $("r_ts").textContent, anchorN: (parsed.flags & 1) ? parsed.ts : null };
   $("r_signer").textContent = "Not found yet."; $("r_doc").textContent = "No document file loaded yet."; $("r_artbox").classList.add("hide");
   $("r_proof").textContent = "Not checked yet."; clearChecks(current);
-  if (inside) await useInside(current, inside.list, inside.from);   // v17: a stamped picture carries its files
+  if (inside) await useInside(current, inside.list, inside.from, null, inside.container);   // v17: a stamped picture carries its files
   if (src && src.docs) current.docs.push(...src.docs);              // v28: a file looked up by its hash (its public record)
   if (src && src.record) { current.record = src.record; current.recordTried = true; showCopyLink(current, src.record); }
   if (src && src.mismatch) {                                        // v19: the drawn seal and the file's seal data differ
-    verdict("bad", "The drawn seal and the file's seal data differ", src.mismatch);
+    verdict("bad", src.mismatchTitle || "The drawn seal and the file's seal data differ", src.mismatch);
     return;
   }
   await siteProof(current);
@@ -486,7 +489,7 @@ async function checkPick(c, x) {
   let reason = NO_MATCH;
   for (const d of x.docs) for (const k of c.keys) {
     const r = await DHV.checkSeal(c.payload, k.pub, d.sha, k.regs, blockHashAt);
-    if (r.ok) return { ok: true, k, r, doc: d.name };
+    if (r.ok) return { ok: true, k, r, doc: d.name, d };
     reason = r.reason;
   }
   return { ok: false, reason };
@@ -521,8 +524,8 @@ const KEYS_HERE = " against the public keys saved on this phone and on digihan.o
 function mark(id, st) { const m = $(id); m.textContent = MARK[st] || ""; m.className = "m" + (st ? " " + st : ""); }
 function row(markId, textId, st, text) { mark(markId, st); $(textId).textContent = text; }
 function clearChecks(c) {
-  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof"]) mark(id, "");
-  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name"]) $(id).classList.add("hide");
+  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages"]) mark(id, "");
+  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "openSigned"]) $(id).classList.add("hide");
   $("k_doc").textContent = "Signature in the seal's ring, checked with the public key, against the SHA-256 hash of the document file";
   $("k_key").textContent = "Public key" + KEYS_HERE;
   $("k_name").textContent = "Name in the public key's Nostr profile against the name file on that name's website";
@@ -542,11 +545,12 @@ function keyRow(st, text, k) {
 }
 // where a time proof came from: "inside IMG_8075.jpeg", "from digihan.org", "file seal.ots"
 const proofFrom = f => /^the proof inside /.test(f) ? "inside " + f.slice(17) : f === "digihan.org" ? "from digihan.org" : "file " + f;
-async function showValid(c, k, r, docText, distinct) {
+async function showValid(c, k, r, docText, distinct, d) {
   const pubHex = DHV.hex(k.pub), run = c.shown = {};                 // a later check replaces this one
   const anchored = r.anchored !== null && r.anchored !== undefined ? r.anchored : null;
   clearChecks(c);
   row("m_doc", "r_doc", "ok", docText);
+  const pages = showSigned(c, d);                                    // v35: the signed file, and the pages shown around it
   keyRow("wait", "Checking.", k);
   row("m_proof", "r_proof", c.proofs.length ? "wait" : "none", c.proofs.length ? "Checking." : "None with this seal.");
   if (!c.proofs.length) $("k_proof").textContent = "OpenTimestamps proof";
@@ -555,6 +559,7 @@ async function showValid(c, k, r, docText, distinct) {
   // the name is asked for alongside; the result does not wait for it (relays or the domain may be slow)
   const asked = trust && trust.kind === "sample" ? Promise.resolve(null) : signerName(pubHex).catch(() => null);
   const tw = await timeWindow(c, anchored);
+  const pg = await pages;
   if (c !== current || c.shown !== run) return;
   if (anchored !== null) row("m_ts", "r_ts", "ok", "Match. Stamped no earlier than block " + num(anchored) + (tw.aTime ? ", mined " + utc(tw.aTime) : "") + ".");
   else row("m_ts", "r_ts", "none", c.tsText);
@@ -596,6 +601,9 @@ async function showValid(c, k, r, docText, distinct) {
       keyRow(level === "ok" ? "none" : "warn", "No match: not saved on this phone and not on digihan.org's sample list.", k);
       if (level === "warn") { $("saveGo").dataset.pub = pubHex; $("saveGo").textContent = "Save this public key on this phone"; $("saveGo").classList.remove("hide"); }
     }
+    if (pg && pg.status === "differ")            // v35: the signature is good, but the pages shown are not the signed file
+      return verdict("bad", "The pages in this PDF are NOT the signed file", "The signature is valid for the file attached inside the PDF, but the pages "
+        + "the PDF shows are not that file's pages. Read the signed file: tap Open the signed file.");
     if (distinct.length > 1) {                   // v14: different public keys with this public key id (the 8 bytes match, the keys do not)
       const others = distinct.filter(x => DHV.hex(x.pub) !== pubHex).map(x => DHV.npubEncode(x.pub) + " (from " + fromText(x) + ")");
       mark("m_key", "warn");
@@ -609,6 +617,68 @@ async function showValid(c, k, r, docText, distinct) {
   const nm = await asked;
   if (c !== current || c.shown !== run) return;
   render(nm, false);
+}
+// v35: the signed file itself, and the pages around it. A stamped PDF or a stamped picture shows a copy for reading;
+// only the file attached inside it is signed, and the copy could be changed without touching the seal or that file.
+// "Open the signed file" opens the exact bytes the signature matched. The pages a stamped PDF shows are compared with
+// the signed file's pages (pagecheck.js); a stamped picture's picture is not compared, so the person is told so.
+const MIME = b => /^%PDF/.test(new TextDecoder("latin1").decode(b.slice(0, 5))) ? "application/pdf" : isPng(b) ? "image/png" : isJpeg(b) ? "image/jpeg"
+  : (() => { try { new TextDecoder("utf-8", { fatal: true }).decode(b.slice(0, 65536)); return "text/plain;charset=utf-8"; } catch (e) { return "application/octet-stream"; } })();
+let pdfLib = null;
+function loadPdfLib() {                          // pdf-lib, only when a stamped PDF is compared (the offline copy keeps it)
+  if (typeof PDFLib !== "undefined") return Promise.resolve(PDFLib);
+  if (!pdfLib) pdfLib = new Promise(res => { const s = document.createElement("script"); s.src = "vendor/pdf-lib.min.js";
+    s.onload = () => res(typeof PDFLib !== "undefined" ? PDFLib : null); s.onerror = () => { pdfLib = null; res(null); }; document.head.appendChild(s); });
+  return pdfLib;
+}
+// is this picture (a pdf-lib image stream, in the seal's place on a page) the seal that was read? true, false, or null
+async function sealPicture(L, pic, payload) {
+  try {
+    const d = pic.dict, get = k => { const v = d.get(L.PDFName.of(k)); return v instanceof L.PDFRef ? null : v; };
+    const n = k => { const v = get(k); return v && v.asNumber ? v.asNumber() : null; };
+    const w = n("Width"), h = n("Height"); if (!w || !h || w * h > 2.5e7 || (n("BitsPerComponent") || 8) !== 8) return null;
+    const fl = get("Filter"), filters = fl ? (fl.asArray ? fl.asArray() : [fl]).map(x => x.decodeText ? x.decodeText() : "?") : [];
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    if (filters[filters.length - 1] === "DCTDecode") {
+      if (filters.length !== 1) return null;
+      const bmp = await createImageBitmap(new Blob([pic.getContents()], { type: "image/jpeg" })), cv = document.createElement("canvas");
+      cv.width = w; cv.height = h; const g = cv.getContext("2d"); g.drawImage(bmp, 0, 0, w, h); rgba.set(g.getImageData(0, 0, w, h).data);
+    } else {
+      const cs = get("ColorSpace"), colors = cs && cs.decodeText && cs.decodeText() === "DeviceGray" ? 1 : 3;
+      let data = L.decodePDFRawStream(pic).decode();
+      const dp = get("DecodeParms"), pr = dp && dp.get ? dp.get(L.PDFName.of("Predictor")) : null;
+      if (pr && pr.asNumber && pr.asNumber() >= 10) data = unpredict(data, colors, w);
+      if (data.length < w * h * colors) return null;
+      for (let i = 0, j = 0; i < w * h; i++, j += 4) {
+        const o = i * colors; rgba[j] = data[o]; rgba[j + 1] = data[o + (colors > 1 ? 1 : 0)]; rgba[j + 2] = data[o + (colors > 1 ? 2 : 0)]; rgba[j + 3] = 255;
+      }
+    }
+    const r = decodePicture(rgba, w, h);
+    return r ? DHV.hex(r.data) === DHV.hex(payload) : null;
+  } catch (e) { return null; }
+}
+function showSigned(c, d) {
+  if (!d || !d.bytes || !d.container) return Promise.resolve(null);
+  const a = $("openSigned"), type = MIME(d.bytes);
+  a.href = URL.createObjectURL(new Blob([d.bytes], { type }));
+  if (type === "application/octet-stream") a.download = d.container.signedName || "signed-file"; else a.removeAttribute("download");
+  a.textContent = "Open the signed file"; a.classList.remove("hide");
+  const box = d.container;
+  $("ck_pages").classList.remove("hide");
+  if (box.kind !== "pdf") {
+    $("k_pages").textContent = "Picture shown in " + box.name + " against the signed file";
+    row("m_pages", "r_pages", "warn", "Not compared: the picture shown is a copy with the seal added. Open the signed file to see what was signed.");
+    return Promise.resolve({ status: "none" });
+  }
+  $("k_pages").textContent = "Pages shown in " + box.name + " against the pages of the signed file inside it";
+  row("m_pages", "r_pages", "wait", "Comparing.");
+  return (async () => {
+    const L = await loadPdfLib();
+    const res = await DHC.check(box.bytes, d.bytes, L, pic => sealPicture(L, pic, c.payload));
+    if (c !== current) return res;
+    row("m_pages", "r_pages", res.status === "match" ? "ok" : res.status === "differ" ? "bad" : "warn", res.text + (res.notes.length ? " " + res.notes.join(" ") : ""));
+    return res;
+  })().catch(e => { row("m_pages", "r_pages", "warn", "Not compared (" + e.message + "). Read the signed file itself."); return { status: "none" }; });
 }
 async function runCheck() {
   const c = current; if (!c) return;
@@ -648,7 +718,7 @@ async function runCheck() {
     const fileOf = i => res[i].ok && res[i].doc !== c.picks[i].name ? "the original inside " + c.picks[i].name : c.picks[i].name;
     const n = c.picks.length, last = res[n - 1];
     const also = n > 1 ? " Also checked: " + c.picks.slice(0, -1).map((x, i) => fileOf(i) + (res[i].ok ? ", match" : ", no match")).join("; ") + "." : "";
-    if (last.ok) return showValid(c, last.k, last.r, "Match: the signature was made with this public key's private key, over this exact file. Document file: " + fileOf(n - 1) + "." + also, distinct);
+    if (last.ok) return showValid(c, last.k, last.r, "Match: the signature was made with this public key's private key, over this exact file. Document file: " + fileOf(n - 1) + "." + also, distinct, last.d);
     $("r_proof").textContent = "Not checked: the signature does not match."; $("r_artbox").classList.add("hide");
     row("m_doc", "r_doc", "bad", "No match. Document file: " + c.picks[n - 1].name + ". " + why(last.reason) + also);
     verdict("bad", "Signature does NOT match", "");
@@ -683,7 +753,7 @@ async function runCheck() {
   let last = NO_MATCH;
   for (const d of docs) for (const k of c.keys) {
     const r = await DHV.checkSeal(c.payload, k.pub, d.sha, k.regs, blockHashAt);
-    if (r.ok) return showValid(c, k, r, "Match: the signature was made with this public key's private key, over this exact file. Document file: " + d.name + ".", distinct);
+    if (r.ok) return showValid(c, k, r, "Match: the signature was made with this public key's private key, over this exact file. Document file: " + d.name + ".", distinct, d);
     last = r.reason;
   }
   row("m_doc", "r_doc", "bad", "No match. Document file: " + docs.map(d => d.name).join(", ") + ". "
@@ -721,9 +791,10 @@ $("docIn").addEventListener("change", async ev => {
   if (DHO.isProof(bytes)) { c.proofs.push({ bytes, from: f.name }); runCheck(); return; }   // a .ots time proof
   if (await addKeyFrom(c, bytes, "the registration file " + f.name)) { runCheck(); return; }  // a registration.json
   const pick = { name: f.name, docs: [{ name: f.name, sha: await DHV.sha256(bytes) }] };   // v23: checked by itself
-  if (/^%PDF/.test(new TextDecoder("latin1").decode(bytes.slice(0, 5)))) await useInside(c, await pdfAttachments(bytes), f.name, pick.docs);
-  else if (isPng(bytes)) await useInside(c, pngInside(bytes), f.name, pick.docs);         // v17: a stamped picture
-  else if (isJpeg(bytes)) await useInside(c, jpegInside(bytes), f.name, pick.docs);       // v26: a stamped JPEG picture
+  const box = { name: f.name, bytes, signedName: pdfSignedName(bytes) };              // v35: where the signed file came from
+  if (/^%PDF/.test(new TextDecoder("latin1").decode(bytes.slice(0, 5)))) await useInside(c, await pdfAttachments(bytes), f.name, pick.docs, { ...box, kind: "pdf" });
+  else if (isPng(bytes)) await useInside(c, pngInside(bytes), f.name, pick.docs, { ...box, kind: "picture" });         // v17: a stamped picture
+  else if (isJpeg(bytes)) await useInside(c, jpegInside(bytes), f.name, pick.docs, { ...box, kind: "picture" });       // v26: a stamped JPEG picture
   c.picks = c.picks.filter(x => !(x.name === pick.name && DHV.hex(x.docs[0].sha) === DHV.hex(pick.docs[0].sha)));   // the same file again: listed once
   c.picks.push(pick);
   runCheck();
@@ -732,6 +803,15 @@ $("docIn").addEventListener("change", async ev => {
 // The stamping page and sign_pdf.py write the ring's 78 bytes into the PDF's document information
 // (DigiHanPayload) and attach the signed file, the key record, the artwork and the time proof. The seal
 // drawn on the cover page is read too, from its picture inside the PDF, and must match.
+// v35: the signed file's name, from the stamping page's DigiHanSealedFile (a hex string of UTF-16 text), for saving it
+function pdfSignedName(bytes) {
+  const m = new TextDecoder("latin1").decode(bytes).match(/\/DigiHanSealedFile\s*(?:<([0-9a-fA-F\s]+)>|\(([^)]{1,200})\))/);
+  if (!m) return null;
+  if (m[2]) return m[2].replace(/[^\w.\- ]/g, "_");
+  const h = m[1].replace(/\s+/g, ""); let s = "";
+  for (let i = 0; i + 3 < h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16));
+  return s.replace(/^\ufeff/, "").replace(/[^\w.\- ]/g, "_") || null;
+}
 function pdfSealData(bytes) {
   const t = new TextDecoder("latin1").decode(bytes);
   let m = t.match(/\/DigiHanPayload\s*\(([0-9a-fA-F]{156})\)/);
@@ -809,6 +889,14 @@ async function checkStampedPdf(f, b) {
 async function checkStampedPdf2(f, b) {
   say("reading the PDF…");
   const meta = pdfSealData(b);
+  // v35: every set of seal data the PDF holds (outside attached files), not only the first one found: a PDF changed
+  // after it was made can hold one the scanner reads and another a PDF viewer shows
+  const sets = DHC.payloads(b);
+  if (new Set(sets).size > 1) {
+    frames = 1;
+    return showResult({ data: meta || DHV.unhex(sets[0]), geom: null, corrected: null }, null, { from: f.name,
+      mismatchTitle: "This PDF holds more than one set of seal data", mismatch: "A PDF changed after it was made can hold one set the scanner reads and another a PDF viewer goes by. Do not rely on this PDF." });
+  }
   let drawn = null;
   // v22: every seal drawn in the PDF is read; the one that matches the stored seal data wins (a picture shown
   // on a later page may itself contain a different seal)
@@ -819,7 +907,7 @@ async function checkStampedPdf2(f, b) {
   }
   if (!meta && !drawn) { say("no DigiHan seal found in that PDF"); offerLookup(f.name, b); return; }
   frames = 1;
-  const inside = { list: await pdfAttachments(b), from: f.name };
+  const inside = { list: await pdfAttachments(b), from: f.name, container: { name: f.name, bytes: b, kind: "pdf", signedName: pdfSignedName(b) } };
   if (meta && drawn && DHV.hex(drawn.data) !== DHV.hex(meta))
     return showResult(drawn, inside, { from: "the seal drawn in " + f.name, mismatch: "The seal drawn in this PDF does not match the seal data in its file. Do not rely on this PDF." });
   if (drawn) return showResult(drawn, inside, { from: "the seal drawn in " + f.name + (meta ? " (matches the file's seal data)" : "") });
@@ -827,7 +915,7 @@ async function checkStampedPdf2(f, b) {
 }
 
 // the files a stamped PDF or a stamped picture carries: the original, the registration, the artwork, the time proof
-async function useInside(c, list, from, into) {
+async function useInside(c, list, from, into, container) {
   into = into || c.docs;
   for (const a of list) {
     if (DHO.isProof(a)) c.proofs.push({ bytes: a, from: "the proof inside " + from });
@@ -836,7 +924,7 @@ async function useInside(c, list, from, into) {
       // a PNG may be the artwork (shown only if its hash is the registered one) or the stamped original
       // itself (a stamped picture, or a PNG stamped into a PDF), so it is tried as both
       if (isPng(a)) c.pngs.push(a);
-      into.push({ name: "the original inside " + from, sha: await DHV.sha256(a) });
+      into.push({ name: "the original inside " + from, sha: await DHV.sha256(a), bytes: a, container });   // v35: kept, to open and compare
     }
   }
 }
@@ -950,7 +1038,7 @@ async function useCopy(c, b, srv, cp) {
   if (!seal || DHV.hex(seal) !== DHV.hex(c.payload)) return false;
   const list = pdf ? await pdfAttachments(b) : isPng(b) ? pngInside(b) : jpegInside(b);
   const before = c.docs.length;
-  await useInside(c, list, "the public copy on " + host(srv));
+  await useInside(c, list, "the public copy on " + host(srv), null, { name: "the public copy", bytes: b, kind: pdf ? "pdf" : "picture", signedName: pdf ? pdfSignedName(b) : null });
   if (c.docs.length === before) return false;
   const a = $("copyBtn"); a.href = URL.createObjectURL(new Blob([b], { type: cp.type || (pdf ? "application/pdf" : "application/octet-stream") }));
   a.textContent = "Open the public copy (" + host(srv) + ")"; a.classList.remove("hide");
@@ -1063,7 +1151,7 @@ $("fileIn").addEventListener("change", async ev => {
     const b = raw = new Uint8Array(await f.arrayBuffer());
     if (/^%PDF/.test(new TextDecoder("latin1").decode(b.slice(0, 5)))) { ev.target.value = ""; return checkStampedPdf(f, b); }   // v19
     const l = isPng(b) ? pngInside(b) : isJpeg(b) ? jpegInside(b) : [];          // v26: PNG or JPEG
-    if (l.length) inside = { list: l, from: f.name };
+    if (l.length) inside = { list: l, from: f.name, container: { name: f.name, bytes: b, kind: "picture" } };
   } catch (e) {}
   const img = new Image();
   img.onload = () => {
