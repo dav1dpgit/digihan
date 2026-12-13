@@ -83,7 +83,7 @@ const h2b = h => Uint8Array.from(Buffer.from(h, "hex")), b2h = b => Buffer.from(
   }
   const src = require("fs").readFileSync(__dirname + "/dhseal.js", "utf8").replace(/\/\/.*$/gm, "");
   assert.ok(!/fromCharCode\s*\(\s*\.\.\.|fromCharCode\.apply/.test(src), "dhseal.js hands bytes to fromCharCode as arguments"); n++;
-  assert.strictEqual(DHS.RELEASE, "0.9.0"); n++;
+  assert.strictEqual(DHS.RELEASE, "0.10.0"); n++;
   // release 0.8.0: the notary's ring around a registered seal, as python/digihan.py Geometry(58.2, 4, 0.6)
   {
     const g = DHS.REG_GEOM, near = (a, b) => Math.abs(a - b) < 1e-9;

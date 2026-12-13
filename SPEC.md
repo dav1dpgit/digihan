@@ -557,7 +557,10 @@ A reader MAY present a ring or a certificate as a notary's only when the notary'
 1. on the **public registry of notaries**: a Nostr event, kind 30078, `d` tag `digihan-notaries`, signed by the
    provider's public key, content `{"format": "digihan-notaries-v1", "notaries": [...]}`; each entry has
    `public_key`, and MAY have `name`, `commission`, `jurisdiction`, `enrolled` (a date), `commission_expires` (a
-   date) and `status` (`"suspended"` entries do not count). The provider's public key is not published yet;
+   date) and `status` (`"suspended"` entries do not count). The provider's public key is not published yet. The
+   provider publishes the signed event to Nostr relays and MAY also put the same event, as JSON, on a website
+   (`notaries.json` on digihan.org); a reader takes the newest event with a valid signature from either, since neither
+   the site nor a relay can change it. The reference provider's page is `web/sealer/notaries.html` (release 0.10.0);
 2. on a list the reader trusts (the reference scanner: digihan.org's sample list, for the examples only: an entry
    with a `notary` field).
 

@@ -157,6 +157,11 @@ person's answer must reach the notary within 1.5 minutes. The person's stamps th
 declaration attached. The notary's own seal is drawn in black with a ridged edge; the same page checks a person's
 stamped PDF and makes the notary's certificate, which the notary then stamps on the stamping page.
 
+From release 0.10.0 the provider who enrolls notaries signs the public registry of notaries on its own page
+(`web/sealer/notaries.html`) and publishes it to Nostr relays and as `notaries.json` on digihan.org; the scanner reads
+both and takes the newest list the provider's public key signed. Until that public key is set in the scanner, only the
+examples on digihan.org's sample list show as notaries.
+
 ## Stamp and check PDFs (Python 3.10+)
 
 ```

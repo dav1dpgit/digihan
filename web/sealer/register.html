@@ -168,7 +168,7 @@ html { scrollbar-gutter: stable; }
 /* v8: one column at every width (no side-by-side steps); a wider column on a desktop */
 @media (min-width: 1024px) { .wrap { max-width: 912px; } }
 /* Register a seal v1 */
-.card a { color: var(--vermillion); font-weight: 600; }
+.card a, .lead a { color: var(--vermillion); font-weight: 600; }
 input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
 .qr.big { width: 300px; }                                   /* the denser codes (the answer, the registration) */
 .seal-item span { text-align: center; }
@@ -181,6 +181,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
   <nav id="sealMenuNav" aria-label="Menu">
     <a href="how"><b>How it works</b></a>
     <a href="seal"><b>Stamp a document</b></a>
+    <a href="register" aria-current="page"><b>Registered seal (Jitsuin)</b></a>
     <a href="scan"><b>Open scanner</b></a>
     <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
   </nav>
@@ -190,7 +191,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
 
 <h1>Registered seal (Jitsuin)</h1>
 <div class="msg bad hide" id="relMsg"></div>
-<p class="lead">A notary checks who you are, in person, and registers your seal's public key and artwork to you. Each of you opens this page on your own phone. The phones show each other QR codes; nothing is sent over the internet. The person's answer must reach the notary within 1.5 minutes of the notary's first code.</p>
+<p class="lead">A notary checks who you are, in person, and registers your seal's public key and artwork to you. Each of you opens this page on your own phone. The phones show each other QR codes; nothing is sent over the internet. The person's answer must reach the notary within 1.5 minutes of the notary's first code. <a href="registered">How registered seals work</a>.</p>
 
 <section class="card" id="roleCard">
   <h2><span class="n">1</span>Your part and your seal</h2>
@@ -282,7 +283,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
 <input type="file" id="qrPhotoIn" accept="image/*">
 <input type="file" id="zIn" accept="application/pdf,.pdf">
 
-<footer>Register a seal v1 · release <span id="relCode">0.9.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>Register a seal v2 · release <span id="relCode">0.10.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <script>
@@ -316,7 +317,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
 "use strict";
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-const RELEASE = "0.9.0", WINDOW_S = 90, MM = 72 / 25.4;
+const RELEASE = "0.10.0", WINDOW_S = 90, MM = 72 / 25.4;
 if (DHS.RELEASE !== RELEASE || typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE) {
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open digihan.org/register again.");

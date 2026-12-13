@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.10.0 (2026-12-13): the public registry of notaries, and the menu item
+
+* New page, the public registry of notaries (`web/sealer/notaries.html`, v1), for the provider who enrolls notaries:
+  pick the provider's seal (its private key on the device), load the list it last published, add, change, suspend or
+  remove a notary (public key, name, commission number and expiry, jurisdiction, date enrolled), then sign the list and
+  send it to the Nostr relays, and download it as `notaries.json` for digihan.org. Not in the menu.
+* Scanner v39: the registry is read from `notaries.json` on the site and from the relays; the newest list with a valid
+  signature by the provider's public key counts. That public key (`PROVIDER`) is not set yet, so until it is only
+  digihan.org's sample list names notaries. A document named by the sample list (the example notary's certificate) is
+  fetched for the notarized check, and kept only if its SHA-256 hash is the one the signature matched.
+* "Registered seal (Jitsuin)" is in the menu of every page (stamping page v34, Register a seal v2, which also links to
+  the explanation page on digihan.org).
+* SPEC.md 15.4: the site copy of the registry.
+
 ## v0.9.0 (2026-12-13): registering a seal, and notarizing a document, on the website
 
 * New page, "Registered seal (Jitsuin)" (`web/sealer/register.html`, v1): a notary and a person register the person's

@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registry of notaries</title>
+<meta name="description" content="The public registry of DigiHan notaries: the provider signs the list of enrolled notaries and publishes it.">
+<meta name="theme-color" content="#f3f4f1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='16' fill='%23b2382c'/%3E%3Cg transform='translate(50 50) scale(0.92) translate(-50 -50)' fill='none' stroke='%23f3f4f1' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='11' y='11' width='78' height='78' rx='7' stroke-width='7'/%3E%3Cg stroke-width='9'%3E%3Cpath d='M25,23 V77'/%3E%3Cpath d='M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25'/%3E%3Cpath d='M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* registry of notaries v1 (release 0.10.0): the Register a seal page's styles. sealing page v1 (format v0.4) -- the front page's paper and ink; one column; three numbered steps. v16 (format v0.5): Nostr signers, a second device. v17 (release 0.6.2): the page names its code's release. v18 (release 0.6.3): JPEG photos upright in the PDF; a stamped JPEG picture. v19 (release 0.6.4): the website under the seal, if asked. v20 (release 0.6.5): the seal's angle and a transparent background in the stamped picture */
+:root {
+  --paper: #f3f4f1; --card: #fbfbf9; --vermillion: #b2382c; --sumi: #23201d; --sumi-soft: #6b6660;
+  --rule: rgba(35, 32, 29, .12); --ok: #2f7d4f; --warn: #9a6a12; --bad: #b2382c;
+  --display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "Noto Serif", Georgia, serif;
+  --text: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --cjk: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; background: var(--paper); color: var(--sumi); font: 15px/1.5 var(--text);
+  padding: 0 0 48px; }
+.wrap { max-width: 672px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+/* v2: the seal-shaped menu replaces the scanner link */
+/* seal menu v2 (no sub-text): the menu button is a small seal; tapping it opens the menu */
+.seal-menu { position: relative; }
+.seal-menu > button { width: 46px; height: 46px; padding: 0; border: 0; background: none; color: var(--vermillion);
+  cursor: pointer; border-radius: 50%; display: grid; place-items: center; transition: transform .28s ease;
+  -webkit-tap-highlight-color: transparent; }
+.seal-menu > button:hover { transform: rotate(-8deg); }
+.seal-menu > button[aria-expanded="true"] { transform: rotate(-18deg) scale(.92); }
+.seal-menu > button:focus-visible { outline: 2px solid var(--vermillion); outline-offset: 3px; }
+.seal-menu svg { width: 46px; height: 46px; display: block; overflow: visible; }
+.seal-menu .bar { transition: transform .28s ease, opacity .2s ease; transform-box: fill-box; transform-origin: center; }
+.seal-menu button[aria-expanded="true"] .b1 { transform: translateY(3.8px) rotate(45deg); }
+.seal-menu button[aria-expanded="true"] .b2 { opacity: 0; }
+.seal-menu button[aria-expanded="true"] .b3 { transform: translateY(-3.8px) rotate(-45deg); }
+.seal-menu nav { position: absolute; right: 0; top: 54px; width: max-content; min-width: 180px; max-width: calc(100vw - 32px); background: #fbfbf9;
+  border: 1px solid rgba(35,32,29,.14); border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(35,32,29,.14);
+  opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: top right; z-index: 20;
+  transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s; text-align: left; }
+.seal-menu.open nav { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.seal-menu nav a { display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; color: var(--sumi); }
+.seal-menu nav a:hover, .seal-menu nav a:focus-visible { background: rgba(178,56,44,.07); outline: none; }
+.seal-menu nav a b { display: block; font: 600 15.5px/1.25 var(--display); }
+.seal-menu nav a[aria-current="page"] b { color: var(--vermillion); }
+@media (prefers-reduced-motion: reduce) { .seal-menu > button, .seal-menu .bar, .seal-menu nav { transition: none; } }
+
+/* v8: two equal buttons; both panels sit in one grid cell, so switching never changes the box's size */
+.seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 3px; max-width: 100%; border: 1px solid var(--rule); border-radius: 9px; padding: 3px; background: #fff; margin: 14px 0 4px; }
+.seg button { border: 0; background: none; padding: 9px 14px; border-radius: 7px; font-weight: 600; color: var(--sumi-soft); text-align: center; line-height: 1.25; }
+.modes { display: grid; }
+.modes > div { grid-area: 1 / 1; min-width: 0; }
+.modes > .off { visibility: hidden; }
+.seg button[aria-pressed="true"] { background: var(--vermillion); color: #fff; }
+.code { background: #fff; border: 1px dashed var(--vermillion); border-radius: 8px; padding: 10px 12px; margin: 8px 0; font-size: 13px; }
+h1 { font: 500 30px/1.15 var(--display); margin: 22px 0 6px; text-wrap: balance; }
+.lead { color: var(--sumi-soft); margin: 0 0 22px; text-wrap: pretty; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 18px 20px; margin: 0 0 16px; }
+.card h2 { font: 600 18px/1.3 var(--display); margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+.card h2 .n { font: 600 12px/1 var(--mono); color: var(--vermillion); border: 1px solid currentColor; border-radius: 50%;
+  width: 22px; height: 22px; display: inline-grid; place-items: center; flex: none; transform: translateY(-2px); }
+.card > p { margin: 4px 0 12px; color: var(--sumi-soft); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+label.field { display: block; margin: 10px 0; font-size: 13px; color: var(--sumi-soft); }
+label.field input { display: block; width: 100%; margin-top: 4px; }
+label.field select { display: block; margin-top: 4px; font: inherit; color: var(--sumi); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rule); background: #fff; }
+/* v6: the picture with the seal in a corner (PNG files) */
+#pngOpt { margin: 6px 0 4px; padding: 2px 12px 4px; border-left: 3px solid var(--rule); }
+#overlayAngle { accent-color: var(--vermillion); }                          /* v20: the seal's angle */
+.range-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--sumi-soft); }
+.overlay-prev { display: block; max-width: 100%; max-height: 320px; margin-top: 12px; border-radius: 8px; border: 1px solid var(--rule); }
+input[type=text], input[type=password] { font: 16px var(--text); padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--vermillion); outline-offset: 2px; }
+button { font: 600 14px var(--text); border-radius: 8px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--rule); background: #fff; color: var(--sumi); }
+button.primary { background: var(--vermillion); border-color: var(--vermillion); color: #fff; }
+button.link { background: none; border: 0; padding: 0; color: var(--vermillion); text-decoration: underline; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; }
+.check input { margin-top: 3px; accent-color: var(--vermillion); width: 18px; height: 18px; flex: none; }
+.check small { display: block; color: var(--sumi-soft); }
+.sub-check { margin-left: 28px; }                                  /* v21: the Blossom box sits under the record box */
+label.field small { display: block; margin-top: 4px; color: var(--sumi-soft); }
+.pub .msg b { font-weight: 600; }
+.pub .msg small { display: block; margin-top: 4px; opacity: .85; }
+.pub .code { margin: 6px 0 2px; word-break: break-all; }
+.pub .msg a { font-weight: 600; }
+.seal-row { display: flex; gap: 16px; align-items: center; margin: 10px 0; }
+.seal-row canvas, .seal-row img { width: 132px; height: 132px; flex: none; }
+.kv { font-size: 13px; color: var(--sumi-soft); min-width: 0; }
+.kv b { color: var(--sumi); font-weight: 600; }
+.mono { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+.copy { cursor: copy; border-bottom: 1px dotted var(--sumi-soft); }
+.name-state:not(:empty) { margin: 8px 0 4px; }   /* v23 */
+.note { font-size: 13px; color: var(--sumi-soft); margin: 8px 0 0; }
+.msg { font-size: 14px; margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(35,32,29,.04); }
+.msg.ok { color: var(--ok); background: rgba(47,125,79,.08); }
+.msg.warn { color: var(--warn); background: rgba(154,106,18,.08); }
+.msg.bad { color: var(--bad); background: rgba(178,56,44,.08); }
+#relMsg { margin: 0 0 14px; }
+/* v22: step 1 swaps its whole content when a seal is made; Chrome's scroll anchoring then jumped the page to its top
+   (the anchor it had picked inside the form was hidden). Step 1 is left out of anchoring; showStep1() places it. */
+#keyCard { overflow-anchor: none; }                         /* v17: an older copy of the code, named */
+/* v11: the seals kept on this device (up to 21) */
+#sealsBox { margin: 6px 0 16px; }
+.seals-h { font-size: 13.5px; margin-bottom: 8px; } .seals-h span { color: var(--sumi-soft); margin-left: 8px; }
+.seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; }
+.seal-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; border: 1px solid var(--rule);
+  border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
+.seal-item img { width: 44px; height: 44px; border-radius: 50%; object-fit: contain; background: var(--paper); }
+.seal-item span { font: 11px/1.2 var(--mono); color: var(--sumi-soft); }
+.seal-item[aria-pressed="true"] { border-color: var(--vermillion); box-shadow: inset 0 0 0 1px var(--vermillion); }
+.seal-item[aria-pressed="true"] span { color: var(--vermillion); font-weight: 600; }
+/* v8: the key on this device */
+.device { margin: 12px 0 4px; padding: 10px 12px; border-radius: 8px; background: rgba(35,32,29,.04); font-size: 13.5px; }
+.device b { display: block; font-weight: 600; margin-bottom: 2px; }
+button.danger { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
+/* v8: steps with a checkmark when done and moving dots on the step in progress */
+ol.steps { list-style: none; margin: 14px 0 0; padding: 0; font-size: 14px; color: var(--sumi-soft); }
+ol.steps li { position: relative; padding: 3px 0 3px 28px; }
+ol.steps li::before { content: ""; position: absolute; left: 0; top: 5px; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--rule); background: #fff; }
+ol.steps li.now { color: var(--sumi); }
+ol.steps li.now::before { border-color: var(--vermillion); }
+ol.steps li.done { color: var(--sumi); }
+/* v10: a finished step is stamped with the DH logo, a little crooked (-2.5 to +2.5 degrees), like a hand-pressed hanko */
+ol.steps li.done::before { border: 0; border-radius: 3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='16' fill='%23b2382c'/%3E%3Cg transform='translate(50 50) scale(0.92) translate(-50 -50)' fill='none' stroke='%23f3f4f1' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='11' y='11' width='78' height='78' rx='7' stroke-width='7'/%3E%3Cg stroke-width='9'%3E%3Cpath d='M25,23 V77'/%3E%3Cpath d='M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25'/%3E%3Cpath d='M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / 20px no-repeat;
+  width: 20px; height: 20px; top: 4px; left: -1px; transform: rotate(var(--tilt, 0deg)); animation: dhstamp .32s ease-out; }
+@keyframes dhstamp { from { transform: rotate(var(--tilt, 0deg)) scale(1.6); opacity: 0; } to { transform: rotate(var(--tilt, 0deg)) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { ol.steps li.done::before { animation: none; } }
+ol.steps li.stopped::before { border-color: var(--sumi-soft); }
+.dots { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--vermillion); opacity: .25; animation: dhdot 1.1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .18s; } .dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes dhdot { 0%, 80%, 100% { opacity: .25; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
+
+a.download { display: inline-block; background: var(--vermillion); color: #fff; text-decoration: none; font-weight: 600; padding: 11px 16px; border-radius: 8px; }
+/* v16: Nostr signers, QR codes and a second device */
+.sub { margin: 10px 0 4px; padding: 2px 12px 6px; border-left: 3px solid var(--rule); }
+.qr { background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--rule); width: 248px; max-width: 100%; margin: 10px 0; }
+.qr svg { display: block; width: 100%; height: auto; }
+.qr:empty { display: none; }
+.cam { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
+.cam video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
+.cam-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; color: #fff; font-size: 14px; background: #111;
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.what { font-size: 13.5px; margin: 10px 0; } .what div { margin: 4px 0; overflow-wrap: anywhere; } .what b { font-weight: 600; margin-right: 6px; white-space: nowrap; }
+.msg a { color: inherit; font-weight: 600; }
+.hide { display: none !important; }
+input[type=file] { display: none; }
+footer { color: var(--sumi-soft); font-size: 12px; margin-top: 24px; }
+@media (max-width: 420px) { .seal-row { flex-direction: column; align-items: flex-start; } h1 { font-size: 26px; } }
+
+/* site header v2: identical on every page (logo DH, option C; the seal menu); v2: logo 38px (was 24), name 21px (was 17) */
+html { scrollbar-gutter: stable; }
+.site-top { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  box-sizing: border-box; width: 100%; margin: 0;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 6px max(16px, env(safe-area-inset-left, 0px)); }
+.site-top .brand { display: flex; align-items: center; gap: 11px; font: 600 21px/1 var(--display); letter-spacing: .03em;
+  color: var(--sumi); text-decoration: none; }
+.site-top .brand .han { display: block; width: 38px; height: 38px; flex: none; }
+.site-top .brand .han svg { width: 100%; height: 100%; display: block; }
+
+/* v8: one column at every width (no side-by-side steps); a wider column on a desktop */
+@media (min-width: 1024px) { .wrap { max-width: 912px; } }
+/* Register a seal v1 */
+.card a { color: var(--vermillion); font-weight: 600; }
+input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
+.qr.big { width: 300px; }                                   /* the denser codes (the answer, the registration) */
+.seal-item span { text-align: center; }
+.sub-h { font: 600 15px/1.3 var(--display); margin: 18px 0 4px; }
+.entry { padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; margin: 8px 0; font-size: 13.5px; }
+.entry b { display: block; font-weight: 600; } .entry span { color: var(--sumi-soft); overflow-wrap: anywhere; } .entry .row { margin: 6px 0 0; }
+.entry.off { opacity: .6; }
+</style>
+</head>
+<body>
+<header class="site-top"><a class="brand" href="./" aria-label="DigiHan: the sample seals"><span class="han"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="16" fill="#b2382c"/><g transform="translate(50 50) scale(0.9) translate(-50 -50)" fill="none" stroke="#f3f4f1" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="11" width="78" height="78" rx="7" stroke-width="5"/><g stroke-width="6.5"><path d="M25,23 V77"/><path d="M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25"/><path d="M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75"/></g></g></svg></span>DigiHan</a>
+  <div class="seal-menu" id="sealMenu">
+  <button type="button" aria-label="Menu" aria-expanded="false" aria-controls="sealMenuNav"><svg viewBox='0 0 46 46' aria-hidden='true'><circle cx='23' cy='23' r='21' fill='none' stroke='currentColor' stroke-width='2.3'/><circle cx='23' cy='23' r='17.2' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-dasharray='0.01 3.05'/><circle cx='23' cy='23' r='12.6' fill='currentColor'/><g stroke='#f3f4f1' stroke-width='2' stroke-linecap='round'><line class='bar b1' x1='17.6' y1='19.2' x2='28.4' y2='19.2'/><line class='bar b2' x1='17.6' y1='23' x2='28.4' y2='23'/><line class='bar b3' x1='17.6' y1='26.8' x2='28.4' y2='26.8'/></g></svg></button>
+  <nav id="sealMenuNav" aria-label="Menu">
+    <a href="how"><b>How it works</b></a>
+    <a href="seal"><b>Stamp a document</b></a>
+    <a href="register"><b>Registered seal (Jitsuin)</b></a>
+    <a href="scan"><b>Open scanner</b></a>
+    <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
+  </nav>
+</div>
+</header>
+<div class="wrap">
+
+<h1>The public registry of notaries</h1>
+<div class="msg bad hide" id="relMsg"></div>
+<p class="lead">For the provider who enrolls notaries. A scanner shows a notary's ring or certificate as a notary's only when the notary's public key is on this registry, signed by the provider's private key. The registry is one signed list: published to Nostr relays, and as a file (notaries.json) to copy onto digihan.org. Check each notary's commission before you add them.</p>
+
+<section class="card">
+  <h2><span class="n">1</span>The provider's seal</h2>
+  <p>Pick the seal whose private key signs the registry. Make one for this alone on <a href="seal">Stamp a document</a>, and keep its private key file and password safe: whoever holds them decides who is a notary.</p>
+  <div id="sealsBox" class="hide"><div class="seals" id="sealsList"></div></div>
+  <p class="note hide" id="noSeals">No seal with its private key is kept on this device.</p>
+  <div class="what hide" id="provInfo"></div>
+  <div class="msg hide" id="provMsg"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">2</span>The notaries</h2>
+  <div class="row"><button id="loadBtn">Load the registry this seal last published</button></div>
+  <div class="msg hide" id="loadMsg"></div>
+  <div id="list"></div>
+  <h3 class="sub-h">Add or change a notary</h3>
+  <label class="field">The notary's public key (npub1… or 64 hex characters) <input type="text" id="fPub" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+  <label class="field">Name, as on the commission <input type="text" id="fName" autocomplete="off"></label>
+  <label class="field">Commission number <input type="text" id="fComm" autocomplete="off"></label>
+  <label class="field">Commission expires <input type="date" id="fExp"></label>
+  <label class="field">Jurisdiction (state, county) <input type="text" id="fJur" autocomplete="off"></label>
+  <label class="field">Enrolled on <input type="date" id="fEnr"></label>
+  <label class="check"><input type="checkbox" id="fSusp"><span>Suspended<small>A suspended notary is not shown as a notary, from the moment this list is published.</small></span></label>
+  <div class="row"><button class="primary" id="fAdd">Add to the list</button><button class="link" id="fClear">Clear the form</button></div>
+  <div class="msg hide" id="fMsg"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">3</span>Sign and publish</h2>
+  <p>Signs the whole list with the provider's private key and sends it to the Nostr relays. Then download notaries.json and put it on digihan.org, so scanners find it without the relays. A newer list replaces an older one.</p>
+  <label class="field">Private key password <input type="password" id="pw" autocomplete="current-password"></label>
+  <div class="row"><button class="primary" id="pubBtn">Sign and publish</button><a class="download hide" id="dl" download="notaries.json">Download notaries.json</a></div>
+  <div class="msg hide" id="pubMsg"></div>
+</section>
+
+<footer>registry of notaries v1 · release <span id="relCode">0.10.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+</div>
+
+<script>
+(() => {
+  const m = document.getElementById('sealMenu'), b = m.querySelector('button');
+  const set = o => { m.classList.toggle('open', o); b.setAttribute('aria-expanded', String(o));
+    if (o) setTimeout(() => { const a = m.querySelector('nav a'); a && a.focus({ preventScroll: true }); }, 60); };
+  b.addEventListener('click', e => { e.stopPropagation(); set(!m.classList.contains('open')); });
+  document.addEventListener('click', e => { if (!m.contains(e.target)) set(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && m.classList.contains('open')) { set(false); b.focus(); } });
+})();
+</script>
+<script src="verify.js"></script>
+<script src="vendor/argon2.umd.min.js"></script>
+<script src="dhseal.js"></script>
+<script src="notary.js"></script>
+<script>
+// The public registry of notaries v1 (release 0.10.0; SPEC.md 15.4): the provider's page. One Nostr event, kind 30078,
+// d tag "digihan-notaries", signed by the provider's private key; its content {"format": "digihan-notaries-v1",
+// "notaries": [...]}. Sent to the relays the scanner reads, and saved as notaries.json for digihan.org.
+"use strict";
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const RELEASE = "0.10.0";
+const PROVIDER = null;     // the provider's public key (hex) the scanner trusts; the same constant as in the scanner
+if (DHS.RELEASE !== RELEASE) { $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")"; show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open it again."); }
+function show(el, kind, text) { el.className = "msg" + (kind ? " " + kind : ""); el.textContent = text; el.classList.remove("hide"); }
+function hide(el) { el.classList.add("hide"); }
+const utc = t => new Date(t * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+const spaced = fp => fp.replace(/(.{4})(?=.)/g, "$1 ");
+const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];   // the scanner reads the same three
+const Seals = (() => {
+  let db = null;
+  const open = () => new Promise(res => { try { const rq = indexedDB.open("digihan", 1);
+    rq.onupgradeneeded = () => { const d = rq.result; if (!d.objectStoreNames.contains("seals")) d.createObjectStore("seals", { keyPath: "pubkey" }); if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta"); };
+    rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null); } catch (e) { res(null); } });
+  const run = (store, mode, fn) => new Promise((res, rej) => { const t = db.transaction(store, mode), rq = fn(t.objectStore(store)); t.oncomplete = () => res(rq ? rq.result : undefined); t.onerror = () => rej(t.error); });
+  return { async init() { db = await open(); return !!db; },
+    async all() { return db ? ((await run("seals", "readonly", s => s.getAll())) || []).sort((a, b) => a.added - b.added) : []; },
+    async get(pk) { return db ? (await run("seals", "readonly", s => s.get(pk))) || null : null; } };
+})();
+let prov = null, list = [], lastAt = 0;      // prov: {kf, pub, fp}; list: the notaries' entries
+async function renderSeals() {
+  const all = (await Seals.all()).filter(r => r.kf.format === "digihan-keyfile-v1");
+  $("sealsBox").classList.toggle("hide", !all.length); $("noSeals").classList.toggle("hide", !!all.length);
+  const box = $("sealsList"); box.innerHTML = "";
+  for (const r of all) {
+    const b = document.createElement("button"), img = document.createElement("img"), t = document.createElement("span"), fp = await DHV.fingerprint(DHV.unhex(r.pubkey));
+    b.type = "button"; b.className = "seal-item"; b.dataset.pk = r.pubkey; b.setAttribute("aria-pressed", String(!!prov && prov.kf.pubkey === r.pubkey));
+    img.alt = ""; img.src = "data:image/png;base64," + r.kf.center_png; t.textContent = fp.slice(0, 4) + " " + fp.slice(4, 8);
+    b.append(img, t); box.appendChild(b);
+  }
+}
+$("sealsList").addEventListener("click", async ev => {
+  const b = ev.target.closest(".seal-item"); if (!b) return;
+  const r = await Seals.get(b.dataset.pk); if (!r) return;
+  prov = { kf: r.kf, pub: DHV.unhex(r.kf.pubkey), fp: await DHV.fingerprint(DHV.unhex(r.kf.pubkey)) };
+  const npub = DHV.npubEncode(prov.pub), box = $("provInfo"); box.innerHTML = "";
+  for (const [k, v, c] of [["Public key id", spaced(prov.fp)], ["Public key", npub, npub], ["Public key (hex)", r.kf.pubkey, r.kf.pubkey]]) {
+    const d = document.createElement("div"); d.innerHTML = "<b></b><span></span>"; d.firstChild.textContent = k; d.lastChild.textContent = v;
+    if (c) { d.lastChild.className = "mono copy"; d.lastChild.dataset.copy = c; d.lastChild.title = "tap to copy"; } box.appendChild(d);
+  }
+  box.classList.remove("hide");
+  if (!PROVIDER) show($("provMsg"), "warn", "The scanner does not trust any provider's public key yet. Once this seal's public key is set in the scanner as the provider's, the lists it signs count.");
+  else if (PROVIDER === r.kf.pubkey) show($("provMsg"), "ok", "This is the provider's public key that the scanner trusts.");
+  else show($("provMsg"), "bad", "This is not the provider's public key that the scanner trusts. A list signed with it does not count.");
+  await renderSeals();
+});
+document.addEventListener("click", ev => { const t = ev.target.closest(".copy"); if (!t) return;
+  navigator.clipboard && navigator.clipboard.writeText(t.dataset.copy || t.textContent).then(() => { const o = t.textContent; t.textContent = "copied"; setTimeout(() => t.textContent = o, 900); }, () => {}); });
+
+// ---------------- the list ----------------
+const okDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || "");
+function render() {
+  const box = $("list"); box.innerHTML = "";
+  if (!list.length) { box.innerHTML = '<p class="note">No notaries on the list yet.</p>'; return; }
+  for (const [i, e] of list.entries()) {
+    const d = document.createElement("div"); d.className = "entry" + (e.status === "suspended" ? " off" : "");
+    const t = document.createElement("div"); t.innerHTML = "<b></b><span></span>";
+    t.firstChild.textContent = e.name + (e.status === "suspended" ? " (suspended)" : "");
+    t.lastChild.textContent = [e.commission ? "commission " + e.commission : "", e.jurisdiction, e.enrolled ? "enrolled " + e.enrolled : "", e.commission_expires ? "expires " + e.commission_expires : "", "public key " + DHV.npubEncode(DHV.unhex(e.public_key)).slice(0, 20) + "…"].filter(Boolean).join(" · ");
+    const r = document.createElement("div"); r.className = "row";
+    const ed = document.createElement("button"); ed.textContent = "Change"; ed.onclick = () => fill(e);
+    const rm = document.createElement("button"); rm.className = "link"; rm.textContent = "Remove from the list"; rm.onclick = () => { list.splice(i, 1); render(); show($("pubMsg"), "warn", "Removed from this list. Sign and publish to make it count."); };
+    r.append(ed, rm); d.append(t, r); box.appendChild(d);
+  }
+}
+function fill(e) {
+  $("fPub").value = DHV.npubEncode(DHV.unhex(e.public_key)); $("fName").value = e.name || ""; $("fComm").value = e.commission || ""; $("fExp").value = e.commission_expires || "";
+  $("fJur").value = e.jurisdiction || ""; $("fEnr").value = e.enrolled || ""; $("fSusp").checked = e.status === "suspended";
+  $("fPub").scrollIntoView({ block: "center" });
+}
+$("fClear").addEventListener("click", () => { for (const id of ["fPub", "fName", "fComm", "fExp", "fJur", "fEnr"]) $(id).value = ""; $("fSusp").checked = false; hide($("fMsg")); });
+$("fAdd").addEventListener("click", () => {
+  const pub = DHS.readPublicKey($("fPub").value);
+  if (!pub) return show($("fMsg"), "bad", "That is not a public key: npub1… or 64 hex characters.");
+  const e = { public_key: DHV.hex(pub), name: $("fName").value.trim(), commission: $("fComm").value.trim(), commission_expires: $("fExp").value,
+    jurisdiction: $("fJur").value.trim(), enrolled: $("fEnr").value || new Date().toISOString().slice(0, 10) };
+  if (!e.name || !e.commission || !e.jurisdiction || !okDate(e.commission_expires)) return show($("fMsg"), "bad", "Fill in the name, the commission number, its expiry and the jurisdiction.");
+  if (prov && e.public_key === prov.kf.pubkey) return show($("fMsg"), "bad", "That is the provider's own public key. Use the notary's own seal.");
+  if ($("fSusp").checked) e.status = "suspended";
+  const at = list.findIndex(x => x.public_key === e.public_key);
+  if (at >= 0) list[at] = e; else list.push(e);
+  render(); show($("fMsg"), "ok", (at >= 0 ? "Changed" : "Added") + ": " + e.name + ". Sign and publish to make it count.");
+});
+
+// ---------------- loading what this seal published ----------------
+function queryRelays(filter, ms) {
+  return new Promise(resolve => {
+    const found = new Map(), socks = []; let left = RELAYS.length, over = false;
+    const finish = () => { if (over) return; over = true; socks.forEach(w => { try { w.close(); } catch (e) {} }); resolve([...found.values()]); };
+    setTimeout(finish, ms || 5000);
+    for (const url of RELAYS) {
+      let ws, ended = false; const end = () => { if (!ended) { ended = true; if (--left <= 0) finish(); } };
+      try { ws = new WebSocket(url); } catch (e) { end(); continue; }
+      socks.push(ws); const sub = "dh" + Math.random().toString(36).slice(2, 9);
+      ws.onopen = () => ws.send(JSON.stringify(["REQ", sub, filter]));
+      ws.onmessage = m => { try { const d = JSON.parse(m.data); if (d[0] === "EVENT" && d[1] === sub && d[2]) found.set(d[2].id, d[2]); else if (d[0] === "EOSE" && d[1] === sub) { try { ws.close(); } catch (e) {} end(); } } catch (e) {} };
+      ws.onerror = end; ws.onclose = end;
+    }
+  });
+}
+$("loadBtn").addEventListener("click", async () => {
+  if (!prov) return show($("loadMsg"), "bad", "Pick the provider's seal first (step 1).");
+  show($("loadMsg"), "", "Asking digihan.org and the Nostr relays…");
+  const evs = [];
+  try { const r = await fetch("notaries.json", { cache: "no-cache" }); if (r.ok) evs.push(await r.json()); } catch (e) {}
+  evs.push(...await queryRelays({ kinds: [30078], authors: [prov.kf.pubkey], "#d": ["digihan-notaries"], limit: 5 }, 5000));
+  let best = null;
+  for (const ev of evs) { const n = await DHR.verifyRegistry(ev, prov.kf.pubkey).catch(() => null); if (n && (!best || ev.created_at > best.t)) best = { t: ev.created_at, n }; }
+  if (!best) return show($("loadMsg"), "warn", "No list signed by this seal was found. Start a new one below.");
+  list = best.n.filter(e => e && DHS.readPublicKey(e.public_key)); lastAt = best.t; render();
+  show($("loadMsg"), "ok", "Loaded the list published " + utc(best.t) + ": " + list.length + " notar" + (list.length === 1 ? "y" : "ies") + ".");
+});
+
+// ---------------- signing and publishing ----------------
+function sendToRelays(ev, ms) {
+  return Promise.all(RELAYS.map(url => new Promise(res => {
+    let ws = null, done = false, t = 0;
+    const end = (ok, why) => { if (done) return; done = true; clearTimeout(t); try { if (ws) ws.close(); } catch (e) {} res({ url, ok, why }); };
+    t = setTimeout(() => end(false, "no answer"), ms || 8000);
+    try { ws = new WebSocket(url); } catch (e) { return end(false, "could not connect"); }
+    ws.onopen = () => { try { ws.send(JSON.stringify(["EVENT", ev])); } catch (e) { end(false, "could not send"); } };
+    ws.onmessage = m => { try { const d = JSON.parse(m.data); if (d[0] === "OK" && d[1] === ev.id) end(!!d[2], d[3] || ""); } catch (e) {} };
+    ws.onerror = () => end(false, "could not connect"); ws.onclose = () => end(false, "closed");
+  })));
+}
+$("pubBtn").addEventListener("click", async () => {
+  if (!prov) return show($("pubMsg"), "bad", "Pick the provider's seal first (step 1).");
+  $("pubBtn").disabled = true; show($("pubMsg"), "", "Opening your private key…");
+  let sk = null;
+  try {
+    sk = await DHS.unlockKey(prov.kf, $("pw").value); $("pw").value = "";
+    const at = Math.max(Math.floor(Date.now() / 1000), lastAt + 1);
+    const ev = { pubkey: prov.kf.pubkey, created_at: at, kind: 30078,
+      tags: [["d", "digihan-notaries"], ["alt", "DigiHan: the public registry of notaries"], ["t", "digihan"]],
+      content: JSON.stringify({ format: "digihan-notaries-v1", notaries: list }) };
+    ev.id = DHV.hex(await DHV.eventId(ev)); ev.sig = DHV.hex(await DHS.schnorrSign(DHV.unhex(ev.id), sk, crypto.getRandomValues(new Uint8Array(32))));
+    if (!(await DHR.verifyRegistry(ev, prov.kf.pubkey))) throw new Error("The signed list did not check out. Nothing was published.");
+    lastAt = at;
+    const file = enc.encode(JSON.stringify(ev, null, 1));
+    $("dl").href = URL.createObjectURL(new Blob([file], { type: "application/json" })); $("dl").classList.remove("hide");
+    show($("pubMsg"), "", "Sending to the Nostr relays…");
+    const res = await sendToRelays(ev);
+    const ok = res.filter(r => r.ok).map(r => r.url.replace("wss://", "")), bad = res.filter(r => !r.ok).map(r => r.url.replace("wss://", "") + " (" + r.why + ")");
+    show($("pubMsg"), ok.length ? "ok" : "warn", "Signed: " + list.length + " notar" + (list.length === 1 ? "y" : "ies") + ", " + utc(at) + ". "
+      + (ok.length ? "Saved by " + ok.join(", ") + "." : "No relay saved it.") + (bad.length ? " Not saved by " + bad.join(", ") + "." : "") + " Download notaries.json for digihan.org.");
+  } catch (e) { show($("pubMsg"), "bad", e.message); }
+  if (sk) sk.fill(0);
+  $("pubBtn").disabled = false;
+});
+
+(async () => {
+  if (!(await Seals.init())) show($("provMsg"), "bad", "This browser gives the page no storage (a private window, for example), so it cannot reach the seals kept on this device.");
+  await renderSeals(); render();
+})();
+</script>
+</body>
+</html>

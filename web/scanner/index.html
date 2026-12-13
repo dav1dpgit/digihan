@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v38 · release <span id="relCode">0.9.0</span> · format v0.5</div>
+    <div class="v">scanner v39 · release <span id="relCode">0.10.0</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -223,7 +223,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.9.0";
+const RELEASE = "0.10.0";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -832,12 +832,17 @@ function withRing(r, gray, w, h) {               // the notary's ring, read once
 }
 const PROVIDER = null;                           // the provider's public key (hex) that signs the registry of notaries: not published yet
 let notaryCache;
+// v39: the registry as the provider published it: the signed event itself, copied on this site (notaries.json), and on
+// Nostr relays; the newest one with a valid signature by PROVIDER counts. Neither the site nor a relay can change it.
 async function notaryList() {
   if (notaryCache !== undefined) return notaryCache;
   if (!PROVIDER) return (notaryCache = null);
+  const evs = [];
+  try { const r = await fetch("notaries.json", { cache: "no-cache" }); if (r.ok) evs.push(await r.json()); } catch (e) {}
+  for (const { ev } of await queryRelays({ kinds: [30078], authors: [PROVIDER], "#d": ["digihan-notaries"], limit: 5 }, 4000)) evs.push(ev);
   let best = null;
-  for (const { ev } of await queryRelays({ kinds: [30078], authors: [PROVIDER], "#d": ["digihan-notaries"], limit: 5 }, 4000)) {
-    const n = await DHR.verifyRegistry(ev, PROVIDER);
+  for (const ev of evs) {
+    const n = await DHR.verifyRegistry(ev, PROVIDER).catch(() => null);
     if (n && (!best || ev.created_at > best.t)) best = { t: ev.created_at, n };
   }
   return (notaryCache = best ? best.n : null);
@@ -861,6 +866,9 @@ async function notaryRow(c, pubHex, time, what, dated) {
 }
 async function notaryChecks(c, d, k, r) {
   if (c.ring) return registeredCheck(c, k, r);
+  // v39: a document named by digihan.org's sample list (a notary's certificate, say) is fetched, and kept only if
+  // its SHA-256 hash is the one the signature matched
+  if (d && !d.bytes && d.url) try { const b = new Uint8Array(await (await fetch(d.url)).arrayBuffer()); if (DHV.hex(await DHV.sha256(b)) === DHV.hex(d.sha)) d.bytes = b; } catch (e) {}
   if (!d || !d.bytes || MIME(d.bytes) !== "application/pdf") return null;
   const L = await loadPdfLib(); if (!L) return null;
   const f = DHV.parse(c.payload);
