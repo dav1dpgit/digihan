@@ -2,7 +2,7 @@
 attached to PDFs stamped by sign_pdf.py v0.4.3 and later; for older ones, give registration.json.
 
 Usage:
-  python verify_pdf.py SEALED.pdf [REGISTRATION.json] [--save-original]
+  python verify_pdf.py SEALED.pdf [REGISTRATION.json] [--save-original] [--declaration FILE] [--notaries FILE]
 
 Checks, in order:
   1. the registration record is signed by the key it names
@@ -11,6 +11,10 @@ Checks, in order:
      stated time, the signer's key, and the registered center art
   4. the pages the PDF shows are the attached original's pages (release 0.7.11, pagecheck.py):
      only the attached file is signed, so the pages shown could be changed without touching it
+  5. (release 0.8.0, notary.py, SPEC.md section 15) a registered seal: the notary's ring around the seal, against
+     the declaration file it signs (attached, or given with --declaration); a notarized document: the certificate
+     PDF a notary stamped, with the person's stamped record inside it, checked at both levels. Who is a notary
+     comes only from the public registry of notaries or digihan.org's sample list, given with --notaries.
 --save-original writes the attached, signed original next to the stamped file so
 you can open and read exactly what was signed.
 """
@@ -36,6 +40,10 @@ ap.add_argument("--block-time", default=None, type=int, help="for an anchored se
                 "block's header time, Unix seconds (from your own node: bitcoin-cli getblockheader HASH, field time)")
 ap.add_argument("--ots", default=None, help="an OpenTimestamps proof (.ots) for this seal, if it is not "
                 "attached to the PDF")
+ap.add_argument("--declaration", default=None, help="for a registered seal: the declaration file the notary's ring "
+                "signs, if it is not attached to the PDF")
+ap.add_argument("--notaries", default=None, help="who is a notary: digihan.org's sample list (registry.json) or the "
+                "public registry of notaries (its Nostr event, as JSON)")
 a = ap.parse_args()
 
 problems = []
@@ -61,6 +69,11 @@ keyring = {dhsign.fingerprint(pk).hex(): pk}
 
 if "/DigiHanPayload" not in md:
     raise SystemExit("No DigiHan seal data found in this PDF.")
+import pagecheck          # noqa: E402
+pdf_bytes = open(a.sealed, "rb").read()
+if len(set(pagecheck.payloads(pdf_bytes))) > 1:   # 0.8.0, as the scanner (0.7.11): one set read here, another a viewer goes by
+    raise SystemExit("RESULT: THIS PDF HOLDS MORE THAN ONE SET OF SEAL DATA. A PDF changed after it was made can hold one set "
+                     "a checker reads and another a PDF viewer goes by. Do not rely on this PDF.")
 payload_meta = bytes.fromhex(md["/DigiHanPayload"])
 name = md.get("/DigiHanSealedFile") or "original.pdf"
 mode = "cover sheet" if "/DigiHanSealedFile" in md else "seal on page"
@@ -90,6 +103,23 @@ except Exception as e:
     print("Seal on page: could not be read")
 
 payload = payload_seal or payload_meta
+
+# release 0.8.0: a registered seal's notary ring, drawn around the seal or kept in the file (DigiHanRegistrationRing);
+# never two different ones. It is checked against its declaration further on (notary.py).
+import notary             # noqa: E402
+rings = sorted(set(pagecheck.payloads(pdf_bytes, "DigiHanRegistrationRing")))
+ring_meta = bytes.fromhex(rings[0]) if len(rings) == 1 and rings[0] != "unreadable" else None
+if rings and ring_meta is None:
+    problems.append("this PDF holds more than one notary's ring, or one that cannot be read")
+try:
+    ring_drawn, _ = dh.decode(frame, notary.REG_GEOM, sign_pdf.NSYM)
+    if ring_drawn == payload or dhsign.parse_payload(ring_drawn)["flags"] != 0:
+        ring_drawn = None
+except Exception:
+    ring_drawn = None
+if ring_drawn and ring_meta and ring_drawn != ring_meta:
+    problems.append("the notary's ring drawn on the page and the ring stored in the file disagree")
+ring = ring_drawn or ring_meta
 def block_at(h):
     if a.block_hash:
         return dhsign.block_hash_bytes(a.block_hash)
@@ -150,19 +180,21 @@ if mode == "cover sheet":
 
 # the pages this PDF shows, against the signed file's pages (release 0.7.11): only the attached file is signed, so
 # the pages shown can be changed without touching the seal or the attached file
-import pagecheck          # noqa: E402
 from PIL import Image     # noqa: E402
-def seal_image(pic):      # is this picture (in the seal's place) the seal? True, False, or None (cannot be read)
-    try:
-        w, h = int(pic["/Width"]), int(pic["/Height"])
-        im_mode = {"/DeviceRGB": "RGB", "/DeviceGray": "L"}.get(pic.get("/ColorSpace"))
-        if im_mode is None or int(pic.get("/BitsPerComponent", 8)) != 8:
+def seal_image_of(want):  # is this picture (in the seal's place) the seal? True, False, or None (cannot be read)
+    def test(pic):
+        try:
+            w, h = int(pic["/Width"]), int(pic["/Height"])
+            im_mode = {"/DeviceRGB": "RGB", "/DeviceGray": "L"}.get(pic.get("/ColorSpace"))
+            if im_mode is None or int(pic.get("/BitsPerComponent", 8)) != 8:
+                return None
+            got, _ = dh.decode(Image.frombytes(im_mode, (w, h), pic.get_data()).convert("RGB"), sign_pdf.GEOM, sign_pdf.NSYM)
+            return got == want
+        except Exception:
             return None
-        got, _ = dh.decode(Image.frombytes(im_mode, (w, h), pic.get_data()).convert("RGB"), sign_pdf.GEOM, sign_pdf.NSYM)
-        return got == payload_meta
-    except Exception:
-        return None
-pages = pagecheck.check(open(a.sealed, "rb").read(), original, seal_image) if ok else None
+    return test
+seal_image = seal_image_of(payload_meta)
+pages = pagecheck.check(pdf_bytes, original, seal_image) if ok else None
 if pages:
     print(f"  PAGES: {pages['text']}")
     for n in pages["notes"]:
@@ -199,6 +231,8 @@ if ok:
             return ots.is_proof(b) and ots.Proof.from_bytes(b).digest == payload_sha
         except Exception:
             return False
+    def own_declaration(b):           # 0.8.0: the declaration the notary's ring signs, for this public key
+        return ring is not None and notary.is_declaration(b) and notary.check_registration(ring, b, pk)["ok"]
     def add(w):
         if w not in kinds:
             kinds.append(w)
@@ -214,6 +248,8 @@ if ok:
             add("the seal's artwork")
         elif proof_of_this_seal(b):
             add("the time proof")
+        elif own_declaration(b):
+            add("the notary's declaration")
         elif any(on == n and ob == b for on, ob in own):
             add("the signed file's own attached files")
         elif n in signed_names or n == name:
@@ -226,6 +262,69 @@ if ok:
         print(f"  FILES: also attached, and not part of the stamp: {', '.join(other)}")
     else:
         print(f"  FILES: only the stamp's files: {', '.join(kinds)}")
+
+# release 0.8.0: a registered seal (the notary's ring around the seal), and a notarized document (the certificate PDF
+# a notary stamped, carrying the person's stamped record). Who is a notary comes only from --notaries.
+day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))
+notaries, samples, notary_list_from = None, {}, None
+if a.notaries:
+    nl = json.load(open(a.notaries))
+    if isinstance(nl, dict) and isinstance(nl.get("entries"), dict):
+        samples, notary_list_from = nl["entries"], "digihan.org's sample list"
+    else:
+        notaries = notary.verify_registry(nl, notary.PROVIDER)
+        notary_list_from = "the public registry of notaries" if notaries is not None else None
+        if notaries is None:
+            print(f"  NOTARIES: {os.path.basename(a.notaries)} is not the public registry of notaries signed by the provider's public key")
+def notary_line(pub_hex, t, dated):
+    st, e = notary.notary_status(pub_hex, t, notaries, samples)
+    e = e or {}
+    who = ", ".join(x for x in [e.get("name"), "commission " + e["commission"] if e.get("commission") else "", e.get("jurisdiction")] if x)
+    if st == "enrolled":
+        print(f"  NOTARY: on the public registry of notaries: {who}")
+    elif st == "sample":
+        print(f"  NOTARY: on digihan.org's sample list: {who} (an example)")
+    elif st == "lapsed":
+        print(f"  NOTARY: NOT commissioned: {who}; commission ends {e.get('commission_expires', '?')}, and {dated} {day(t)}")
+    elif notary_list_from:
+        print(f"  NOTARY: not on {notary_list_from}: NOT confirmed")
+    else:
+        print("  NOTARY: NOT confirmed: give the public registry of notaries or digihan.org's sample list with --notaries")
+    return st, who
+reg_out = nz_out = None
+notary_st = notary_who = None
+if ok:
+    f0 = dhsign.parse_payload(payload)
+    if ring:
+        decl = open(a.declaration, "rb").read() if a.declaration else next((b for _, b in pagecheck.attached_files(r) if b and notary.is_declaration(b)), None)
+        if decl is None:
+            print("  REGISTERED: the notary's ring around the seal was NOT checked: the declaration file is not attached; give it with --declaration")
+            reg_out = {"ok": None}
+        else:
+            ctr = dhsign.reg_tag(reg, "center_hash") if f0["flags"] & dhsign.FLAG_CENTER else None
+            reg_out = notary.check_registration(ring, decl, pk, ctr, None if f0["flags"] & dhsign.FLAG_ANCHOR else f0["ts"])
+            if reg_out["ok"]:
+                dd = reg_out["decl"]
+                print(f"  REGISTERED: the notary's ring matches its declaration: this public key and artwork, registered to {dd.get('name')} on {day(dd['time'])}")
+                notary_st, notary_who = notary_line(dd["notary"]["public_key"], dd["time"], "the registration is dated")
+            else:
+                print(f"  REGISTERED: the notary's ring does NOT match: {' '.join(reg_out['problems'])}")
+    if original[:5] == b"%PDF-":
+        bt = block_time_at(f0["ts"]) if f0["flags"] & dhsign.FLAG_ANCHOR else None
+        if not (f0["flags"] & dhsign.FLAG_ANCHOR and bt is None):
+            nz_out = notary.check_notarized(original, pk, f0["ts"], bt, block_at, block_time_at)
+        if nz_out is not None:
+            per, facts = nz_out["person"], nz_out["facts"]
+            if per:
+                pw = (f"no earlier than Bitcoin block {per['ts']:,}" if dhsign.parse_payload(per["payload"])["flags"] & dhsign.FLAG_ANCHOR
+                      else time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(per["ts"])))
+                nz_out["pages"] = pagecheck.check(per["record"], per["doc"], seal_image_of(per["payload"]))
+            if nz_out["ok"]:
+                print(f"  NOTARIZED: {facts.get('signer_name') or 'the signer'}'s seal, stamped {pw}, over {per['doc_name']}, "
+                      f"on the record attached to the certificate; the record's pages: {nz_out['pages']['text']}")
+            else:
+                print(f"  NOTARIZED: does NOT check out: {' '.join(nz_out['problems'])}")
+            notary_st, notary_who = notary_line(pk.hex(), bt if bt is not None else f0["ts"], "the notary's seal is dated")
 
 if a.save_original:
     out = os.path.splitext(a.sealed)[0] + "_signed_original.pdf"
@@ -246,6 +345,23 @@ if decoys:
     print(f"RESULT: THIS PDF CARRIES ANOTHER FILE NAMED {decoys[0].rsplit(' (', 1)[0]} THAT IS NOT THE SIGNED FILE.")
     print("        The signature is valid for the signed file attached inside it, but a PDF viewer may open the other one.")
     print("        Read the signed file (--save-original writes it out).")
+    sys.exit(2)
+if reg_out and reg_out["ok"] is False:
+    print("RESULT: THE NOTARY'S RING DOES NOT MATCH THIS SEAL.")
+    for p in reg_out["problems"]:
+        print(f"  - {p}")
+    sys.exit(2)
+if nz_out and not nz_out["ok"]:
+    print("RESULT: THIS NOTARIZED DOCUMENT DOES NOT CHECK OUT.")
+    for p in nz_out["problems"]:
+        print(f"  - {p}")
+    sys.exit(2)
+if nz_out and nz_out.get("pages") and nz_out["pages"]["status"] == "differ":
+    print("RESULT: THE PAGES OF THE NOTARIZED RECORD ARE NOT THE SIGNED DOCUMENT.")
+    print("        Both seals are valid for the files inside, but the record's pages are not the document's pages.")
+    sys.exit(2)
+if notary_st == "lapsed":
+    print("RESULT: THE NOTARY WAS NOT COMMISSIONED AT THE TIME" + (" OF THE REGISTRATION." if reg_out else " OF THIS SEAL."))
     sys.exit(2)
 if pages and pages["status"] == "differ":
     print("RESULT: THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE.")
@@ -268,3 +384,15 @@ if pages and pages["status"] == "match":
 else:
     print("        The pages this PDF shows were not confirmed against the signed file: read the attached file.")
 print("        Read the attached file: it is exactly what was signed.")
+confirmed = notary_st in ("enrolled", "sample")
+if reg_out and reg_out["ok"]:
+    dd = reg_out["decl"]
+    print(f"        Registered seal of {dd.get('name')}: " + (f"the notary {notary_who} registered this public key on {day(dd['time'])}." if confirmed
+          else "the notary is NOT confirmed (see NOTARY above), so the declaration is only what its maker wrote."))
+elif reg_out:
+    print("        A notary's ring is around the seal; it was not checked (no declaration file).")
+if nz_out and nz_out["ok"]:
+    facts = nz_out["facts"]
+    print(f"        Notarized: " + (f"the notary {notary_who} certified that {facts.get('signer_name')} appeared in person and acknowledged "
+          f"{nz_out['person']['doc_name']}, on {day(facts['time'])}." if confirmed
+          else "both seals are valid, but the notary is NOT confirmed (see NOTARY above), so the certificate is only what its maker wrote."))

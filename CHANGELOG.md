@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.8.0 (2026-12-13): registered seals and notarized documents, in the scanner
+
+* Scanner v37: a registered seal (実印, jitsuin) has a notary's ring around the person's seal. The ring is an
+  ordinary DigiHan payload in which the notary's private key signs a declaration file
+  (`digihan-declaration-v1`): the seal's public key and artwork, the name the notary checked, the notary's
+  details, and the notary's challenge signed with the seal's private key. The scanner reads the ring around a seal
+  (camera, photo, or a stamped PDF's picture or document information, `/DigiHanRegistrationRing`) and checks it
+  against the declaration: attached to the stamped file, loaded with "Check against a document…", or published with
+  a sample seal. "Registered seal of NAME" when the notary is confirmed; "notary's ring NOT checked" without the
+  declaration; "The notary's ring does NOT match this seal" when it fails.
+* Scanner v37: a notarized document is a certificate PDF, stamped by the notary, that carries the person's stamped
+  PDF unchanged and the certificate's facts (`digihan-certificate-v1`). The scanner checks the notary's seal, then
+  inside the certificate: the notary it names, its time, the person's record (its hash, one seal, valid over the
+  document inside it, no second file under that name), the signer it names, the record's pages; and opens the
+  person's document ("Open the notarized document"). "Notarized document · both seals valid" when the notary is
+  confirmed.
+* Who is a notary comes only from outside the files: the public registry of notaries, a Nostr event signed by the
+  provider's public key (not published yet), or, for the examples, digihan.org's sample list. A notary whose
+  commission had ended (or not begun) at the time is red; one found nowhere is "notary NOT confirmed".
+* `verify_pdf.py` does the same (`python/notary.py`): REGISTERED, NOTARIZED and NOTARY lines, `--declaration`, and
+  `--notaries` for the sample list or the registry. Exit code 2 for a ring that does not match, a notarized document
+  that does not check out, its record's pages not being the document, or a notary not commissioned at the time.
+  It now also refuses a PDF with more than one set of seal data, as the scanner does.
+* Fix (scanner): seal data, the seal's picture, the signed file's name and the attached files are read only from the
+  PDF's own objects, never from inside an attached file. A stamped PDF attached uncompressed inside another one (a
+  notarized document made with `sign_pdf.py`) had its own seal data and seal picture read as the outer PDF's, so the
+  scanner checked the inner seal and reported the outer pages as not the signed file. A stream's length given as a
+  reference is now looked up, in the scanner and in `python/pagecheck.py`.
+* SPEC.md section 15 (the declaration, the challenge, the notary's ring, who is a notary, the notarized document) and
+  section 8 (a PDF's own objects only). Tests: `web/scanner/notary.test.js` (43 checks), six Python tests,
+  fixtures in `tests/notary`. The stamping page draws neither yet. Offline copy v26.
+
 ## v0.7.12 (2026-12-13): a picture, and the files a stamped PDF carries
 
 * Scanner v36: a stamped picture (the picture with the seal in a corner) is compared with the signed picture inside

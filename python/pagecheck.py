@@ -387,6 +387,57 @@ def rewritten(b):
             pos = max(pos, end)
 
 
+def _parts(t):
+    """Each part (object) written in the file, in file order: (number, its dictionary's text); stream data is skipped."""
+    rx, pos = re.compile(r"(\d+)\s+(\d+)\s+obj\b"), 0
+    while True:
+        m = rx.search(t, pos)
+        if not m:
+            return
+        end = t.find("endobj", m.start())
+        sm = re.compile(r">>\s*stream\r?\n").search(t, m.start())
+        in_obj = sm is not None and (end < 0 or sm.start() < end)
+        yield m.group(1), t[m.start():(sm.start() + 2 if in_obj else (end if end >= 0 else len(t)))]
+        pos = m.end()
+        if in_obj:
+            s0 = sm.end()
+            n = _length_of(t, t[m.start():sm.start() + 2])
+            e = s0 + n if n is not None else t.find("endstream", s0)
+            pos = max(pos, len(t) if e < 0 else e)
+        elif end >= 0:
+            pos = max(pos, end)
+
+
+def _length_of(t, d):
+    """A stream's length; given as a reference ("/Length 12 0 R"), looked up (release 0.8.0), so an attached file's
+    data (a whole stamped PDF, with its own parts and "endstream" words) is skipped whole."""
+    lm = re.search(r"/Length\s+(\d+)(?!\s+\d+\s+R)", d)
+    if lm:
+        return int(lm.group(1))
+    lm = re.search(r"/Length\s+(\d+)\s+(\d+)\s+R", d)
+    if not lm:
+        return None
+    got = set(re.findall(r"(?:^|[^0-9])" + lm.group(1) + r"\s+" + lm.group(2) + r"\s+obj\s*(\d+)\s*endobj", t))
+    return int(got.pop()) if len(got) == 1 else None
+
+
+def payloads(b, key="DigiHanPayload"):
+    """Every set of seal data (key DigiHanPayload) in the file's parts, outside stream data, as hex text
+    ("unreadable" for one that is not 78 bytes of hex). Release 0.8.0: key DigiHanRegistrationRing, a notary's ring."""
+    name = "DigiHanRegistrationRing" if key == "DigiHanRegistrationRing" else "DigiHanPayload"
+    rx, out = re.compile("/" + name + r"\s*(?:\(([0-9a-fA-F]{156})\)|<([0-9a-fA-F\s]+)>)"), []
+    for _, d in _parts(b.decode("latin1")):
+        for m in rx.finditer(d):
+            if m.group(1):
+                out.append(m.group(1).lower())
+                continue
+            h = re.sub(r"\s+", "", m.group(2))
+            s = bytes.fromhex(h[:len(h) // 2 * 2]).decode("latin1")
+            s = re.sub("^\xfe\xff", "", s).replace("\x00", "")
+            out.append(s.lower() if re.fullmatch(r"[0-9a-fA-F]{156}", s) else "unreadable")
+    return out
+
+
 # ---- release 0.7.12: a picture ----
 def _is_jpeg(b):
     return b[:3] == b"\xff\xd8\xff"

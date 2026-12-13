@@ -1,0 +1,69 @@
+{
+ "ring": "102d71f7f8b8f1a8da006b1ee6b555c6e554cb186d4e4624924bdba78781655b6a4b2f78ba8f833e216c1d6e2a12d5adfdeb74d9d2c6ad962a707ccc7075da6c2163d15734939f5870a76296f96b",
+ "payload": "14edf2bd3607b6573d006b1ef4c5ee89844d994816ee7c34256eb9526dc9e0a6d167b3c44cb74b77e8010427f90bb4a0d650cf4e8ad19b1091c17b733f6f871ede28a8f88b46eda82aaeee5d57f1",
+ "person_pubkey": "7ae3110ae537aa1e789c387f4fdf2461584be5691099f86511c838e88601f296",
+ "notary_pubkey": "1ca3076cafdee2469eef80dda7365832bca841bdf40a03d9be2b7f8dde58a484",
+ "person_registration": {
+  "pubkey": "7ae3110ae537aa1e789c387f4fdf2461584be5691099f86511c838e88601f296",
+  "created_at": 1797194452,
+  "kind": 30078,
+  "tags": [
+   [
+    "d",
+    "digihan-center:16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6"
+   ],
+   [
+    "center_hash",
+    "16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6"
+   ],
+   [
+    "f",
+    "edf2bd3607b6573d"
+   ],
+   [
+    "alt",
+    "DigiHan seal: artwork registration"
+   ],
+   [
+    "t",
+    "digihan"
+   ]
+  ],
+  "content": "{\"app\": \"DigiHan\", \"format\": \"v0.3\", \"center_hash\": \"16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6\"}",
+  "id": "6695c96922df75e9e1ee7d572141f5baa70dc044224367ab592cb610161a72e1",
+  "sig": "59461da585eed774652d843fe8248358b9ea06766b4b9115d665c6e16e27f94ca3905dfc1235f5546904f69057f2769f3bb248148896e7b0137dd6e8350bf400"
+ },
+ "notary_registration": {
+  "pubkey": "1ca3076cafdee2469eef80dda7365832bca841bdf40a03d9be2b7f8dde58a484",
+  "created_at": 1797194452,
+  "kind": 30078,
+  "tags": [
+   [
+    "d",
+    "digihan-center:16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6"
+   ],
+   [
+    "center_hash",
+    "16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6"
+   ],
+   [
+    "f",
+    "2d71f7f8b8f1a8da"
+   ],
+   [
+    "alt",
+    "DigiHan seal: artwork registration"
+   ],
+   [
+    "t",
+    "digihan"
+   ]
+  ],
+  "content": "{\"app\": \"DigiHan\", \"format\": \"v0.3\", \"center_hash\": \"16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6\"}",
+  "id": "484183a0c368dfbc65d52c8f1063b17a83fa14be042fe015922591995a69635e",
+  "sig": "1f75ad2450cf83fa01dde9b900cb644c470450fbce4b2731df66d2ce884a0e6ce3e0dbbfbe13b16d75b7cb8cd250c72deca9b5364378a453a4da815c1627f7a0"
+ },
+ "center_sha256": "16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6",
+ "t_reg": 1797187253,
+ "t_doc": 1797190853
+}

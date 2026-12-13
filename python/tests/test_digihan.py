@@ -385,3 +385,103 @@ def test_verify_pdf_attached_files(tmp_path):
     assert extra.returncode == 0 and "not part of the stamp: notes.txt" in extra.stdout, extra.stdout
     decoy = run(made("decoy.pdf", [("picture.jpg", b"not the picture")]))
     assert decoy.returncode == 2 and "ANOTHER FILE NAMED picture.jpg" in decoy.stdout, decoy.stdout + decoy.stderr
+
+
+# ---- release 0.8.0: registered seals and notarized documents (notary.py; fixtures in tests/notary) ----
+NFIX = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "notary")
+_nfix = lambda n: open(os.path.join(NFIX, n), "rb").read()
+
+
+def test_notary_ring_reads_around_the_seal():
+    import notary
+    from PIL import Image
+    X = json.loads(_nfix("registered.json"))
+    img = Image.open(os.path.join(NFIX, "registered.png")).convert("L")
+    got, _ = dh.decode(img, notary.REG_GEOM, 45)
+    assert got.hex() == X["ring"]
+
+
+def test_notary_registration():
+    import notary
+    X, decl = json.loads(_nfix("registered.json")), _nfix("declaration.json")
+    ring, pub, other = bytes.fromhex(X["ring"]), bytes.fromhex(X["person_pubkey"]), bytes.fromhex(X["notary_pubkey"])
+    r = notary.check_registration(ring, decl, pub, X["center_sha256"], X["t_doc"])
+    assert r["ok"] and r["decl"]["name"] == "Test person", r["problems"]
+    edited = decl.replace(b"Test person", b"Test persoN")
+    assert any("does not match this declaration" in p for p in notary.check_registration(ring, edited, pub)["problems"])
+    assert any("another public key" in p for p in notary.check_registration(ring, decl, other)["problems"])
+    assert any("other artwork" in p for p in notary.check_registration(ring, decl, pub, "00" * 32)["problems"])
+    assert any("before the notary registered it" in p for p in notary.check_registration(ring, decl, pub, None, X["t_reg"] - 86400)["problems"])
+    assert any("could not be read" in p for p in notary.check_registration(ring, b"{}", pub)["problems"])
+
+
+def test_notary_status_and_registry():
+    import notary
+    X = json.loads(_nfix("registered.json")); pkN = X["notary_pubkey"]; t = X["t_reg"]
+    fp = dhsign.fingerprint(bytes.fromhex(pkN)).hex()
+    samples = {fp: {"pubkey": pkN, "notary": {"name": "Test notary", "commission_expires": "2099-12-31"}}}
+    assert notary.notary_status(pkN, t, None, samples)[0] == "sample"
+    assert notary.notary_status(pkN, t, None, {fp: {"pubkey": pkN, "notary": {"commission_expires": "2020-01-01"}}})[0] == "lapsed"
+    assert notary.notary_status(pkN, t, None, {})[0] == "unknown"
+    assert notary.notary_status(pkN, t, [{"public_key": pkN, "enrolled": "2020-01-01"}], {})[0] == "enrolled"
+    assert notary.notary_status(pkN, t, [{"public_key": pkN, "status": "suspended"}], {})[0] == "unknown"
+    sk, pk = dhsign.new_key()
+    ev = {"pubkey": pk.hex(), "created_at": t, "kind": 30078, "tags": [["d", "digihan-notaries"]],
+          "content": json.dumps({"format": "digihan-notaries-v1", "notaries": [{"public_key": pkN}]})}
+    ev["id"] = dhsign.nostr_event_id(ev).hex(); ev["sig"] = bip340.sign(bytes.fromhex(ev["id"]), sk, os.urandom(32)).hex()
+    assert notary.verify_registry(ev, pk.hex()) == [{"public_key": pkN}]
+    assert notary.verify_registry(ev, pkN) is None
+    assert notary.verify_registry(dict(ev, content=ev["content"].replace("v1", "v2")), pk.hex()) is None
+
+
+def test_notary_notarized_document():
+    import notary, pagecheck
+    X = json.loads(_nfix("registered.json")); pN, pP = bytes.fromhex(X["notary_pubkey"]), bytes.fromhex(X["person_pubkey"])
+    nts = dhsign.parse_payload(bytes.fromhex(pagecheck.payloads(_nfix("notarized.pdf"))[0]))["ts"]
+    r = notary.check_notarized(_nfix("certificate.pdf"), pN, nts)
+    assert r["ok"] and r["person"]["pub"] == pP and r["person"]["doc"] == _nfix("doc.pdf"), r["problems"]
+    assert pagecheck.check(r["person"]["record"], r["person"]["doc"])["status"] != "differ"
+    has = lambda r, s: any(s in p for p in r["problems"])
+    assert has(notary.check_notarized(_nfix("certificate.pdf"), pP, nts), "another notary")
+    assert has(notary.check_notarized(_nfix("certificate.pdf"), pN, nts + 86400), "certificate's time")
+    assert notary.check_notarized(_nfix("certificate.pdf"), pN, 900000, nts + 1800)["ok"]
+    assert has(notary.check_notarized(_nfix("cert_other_signer.pdf"), pN, nts), "another signer")
+    assert has(notary.check_notarized(_nfix("cert_other_time.pdf"), pN, nts), "certificate's time")
+    assert has(notary.check_notarized(_nfix("cert_no_record.pdf"), pN, nts), "not attached")
+    assert has(notary.check_notarized(_nfix("cert_decoy.pdf"), pN, nts), "another file named")
+    assert notary.check_notarized(_nfix("doc.pdf"), pN, nts) is None
+    assert pagecheck.payloads(_nfix("registered_record.pdf"), "DigiHanRegistrationRing") == [X["ring"]]
+
+
+def test_verify_pdf_notary(tmp_path):
+    import subprocess
+    X = json.loads(_nfix("registered.json")); pkN = X["notary_pubkey"]
+    fp = dhsign.fingerprint(bytes.fromhex(pkN)).hex()
+    def listing(name, expires):
+        p = tmp_path / name
+        p.write_text(json.dumps({"format": "test", "entries": {fp: {"pubkey": pkN, "notary": {"name": "Test notary", "commission": "TEST-0001",
+                                                                                            "commission_expires": expires}}}}))
+        return str(p)
+    run = lambda *a: subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "verify_pdf.py"), *a], capture_output=True, text=True)
+    good = run(os.path.join(NFIX, "notarized.pdf"), "--notaries", listing("ok.json", "2099-12-31"))
+    assert good.returncode == 0 and "NOTARIZED: Test person's seal" in good.stdout and "certified that Test person appeared in person" in good.stdout, good.stdout + good.stderr
+    unknown = run(os.path.join(NFIX, "notarized.pdf"))
+    assert unknown.returncode == 0 and "the notary is NOT confirmed" in unknown.stdout, unknown.stdout
+    lapsed = run(os.path.join(NFIX, "notarized.pdf"), "--notaries", listing("old.json", "2020-01-01"))
+    assert lapsed.returncode == 2 and "NOT COMMISSIONED" in lapsed.stdout, lapsed.stdout
+    reg = run(os.path.join(NFIX, "registered_record.pdf"), "--notaries", listing("ok2.json", "2099-12-31"))
+    assert reg.returncode == 0 and "REGISTERED: the notary's ring matches" in reg.stdout and "the notary's declaration" in reg.stdout \
+        and "Registered seal of Test person: the notary Test notary" in reg.stdout, reg.stdout + reg.stderr
+    bad = tmp_path / "edited.json"; bad.write_bytes(_nfix("declaration.json").replace(b"Test person", b"Test persoN"))
+    no = run(os.path.join(NFIX, "registered_record.pdf"), "--declaration", str(bad))
+    assert no.returncode == 2 and "THE NOTARY'S RING DOES NOT MATCH THIS SEAL" in no.stdout, no.stdout
+
+
+def test_payloads_skip_attached_files_data():
+    import pagecheck
+    nz, rec = _nfix("notarized.pdf"), _nfix("record.pdf")
+    assert pagecheck.payloads(nz) != pagecheck.payloads(rec) and len(pagecheck.payloads(nz)) == 1
+    body = "endstream\n9 0 obj << /DigiHanPayload (" + "ab" * 78 + ") >> endobj\n"
+    t = ("%PDF-1.4\n1 0 obj << /Type /EmbeddedFile /Length 2 0 R >>\nstream\n" + body + "\nendstream\nendobj\n2 0 obj " + str(len(body))
+         + " endobj\n3 0 obj << /DigiHanPayload (" + "cd" * 78 + ") >> endobj\n%%EOF\n")
+    assert pagecheck.payloads(t.encode("latin1")) == ["cd" * 78]

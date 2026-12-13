@@ -229,6 +229,10 @@ the signed file's pages, saying plainly when they differ or were not compared. T
   object), so a match cannot be confirmed.
 * A verifier SHOULD read every set of seal data the file holds outside attached files, and refuse a file that
   holds more than one.
+* A verifier MUST read the seal data, the seal's picture, the signed file's name and the attached files from the PDF's
+  own objects only, never from inside the data of an attached file (release 0.8.0): a stamped PDF attached to another
+  one (section 15.3) has its own seal data and seal picture, which are not the outer PDF's. A stream's `/Length` given
+  as a reference is looked up, so an attached file's data is skipped whole.
 * A stamped PDF of a picture (release 0.7.12): page 2 draws two pictures and nothing else: the signed picture
   itself (a JPEG's exact bytes; a PNG's pixels, within 2 levels), turned as its EXIF orientation says and no other
   way, in its own proportions, wholly inside the page, drawn first; and a line of words that covers none of it. Page 2
@@ -314,7 +318,9 @@ unchanged. Added 2026-11-24: the stamped JPEG picture (section 9); the ring and 
 copies (section 13, optional) and the note on location in a photo (section 9); the ring, payload and
 signatures are unchanged. Added 2026-11-26: who signed (section 14): a reader names a signer only from a public
 key the user saved, a list the reader trusts, or a NIP-05 name its domain confirms; a public key that came with
-the seal is shown as unknown (also section 1 and section 8, step 9). The format is unchanged.
+the seal is shown as unknown (also section 1 and section 8, step 9). The format is unchanged. Added 2026-12-13
+(release 0.8.0): registered seals and notarized documents (section 15), and the rule that a verifier reads a PDF's
+own objects only (section 8); the ring, payload and signatures are unchanged.
 
 **v0.4 (from v0.3).** Flag bit 0 defined: anchored seals, "made no earlier than block A" (section 11.1).
 OpenTimestamps proofs over the payload, "existed no later than block B" (section 11.2). Block data from a
@@ -482,4 +488,115 @@ that public key came from decides what a reader may say about the signer.
   checking that name.
 * A client that publishes the profile for the signer SHOULD keep every other field of an existing profile (kind 0
   is replaceable), and SHOULD publish nothing when no relay answered the request for the existing profile.
+
+## 15. Registered seals and notarized documents (release 0.8.0)
+
+A notary can stand behind a seal in two ways, both made only of ordinary DigiHan payloads (section 4) and files:
+
+* a **registered seal** (実印, jitsuin): the notary checks the person in person and registers the seal's public key
+  and artwork to them. The notary's ring is drawn around the person's seal;
+* a **notarized document**: the person stamps a document; the notary stamps a certificate that carries the person's
+  stamped file unchanged.
+
+Neither tells a reader who is a notary. That comes only from outside the files (15.4). The reference code is
+`web/scanner/notary.js` and `python/notary.py`.
+
+### 15.1 The declaration file
+
+The registration is a file, `digihan-declaration.json`: canonical JSON (keys sorted at every level, no spaces:
+separators `,` and `:`, UTF-8 not escaped) with these fields:
+
+| Field | Value |
+|---|---|
+| `format` | `"digihan-declaration-v1"` |
+| `act` | `"registration"` |
+| `public_key` | the person's public key (64 hex) |
+| `artwork_sha256` | SHA-256 of the person's registered artwork (64 hex) |
+| `name` | the name the notary checked, as the person wants it shown |
+| `id` | reserved, `null` |
+| `challenge` | 32 random bytes from the notary's device (64 hex) |
+| `challenge_sig` | the person's BIP340 signature over the challenge (128 hex), 15.2 |
+| `notary` | `{name, public_key, commission, commission_expires, jurisdiction}`, as the notary states them |
+| `time` | the registration's time, Unix seconds |
+
+### 15.2 The challenge
+
+The notary's device shows `challenge`; the person's device signs, with the seal's private key,
+
+    m = taggedHash("DigiHan/challenge", challenge ‖ person public key (32) ‖ notary public key (32) ‖ time (5 bytes, big-endian))
+
+and shows the signature back. This shows that the person holds the private key of the public key being registered,
+at that notary, at that time.
+
+### 15.3 The notary's ring
+
+The ring is an ordinary payload (section 4), flags 0 (no artwork, no anchor), in which the notary's private key
+signs the declaration file's exact bytes at the declaration's `time`. It is drawn around the person's seal at
+`Geometry(58.2, 4, 0.6)` (outer diameter 58.2 mm, 4 tracks, 0.6 mm cells), in black; its locator is the second line
+of the double rim. A stamped PDF MAY also keep the ring as text in its document information, key
+`/DigiHanRegistrationRing` (156 hex), and MAY attach the declaration.
+
+A reader that reads the ring checks, with the declaration (attached, published with a sample seal, or loaded by the
+reader's user):
+
+1. the ring's fingerprint is the notary public key's the declaration names, and its signature is valid over the
+   declaration's bytes; flags 0; the ring's time is the declaration's `time`;
+2. `public_key` is the seal's public key, and `artwork_sha256` its registered artwork;
+3. `challenge_sig` is valid (15.2);
+4. for a seal not tied to a Bitcoin block, the seal's time is not more than one hour before `time`.
+
+A drawn ring and a ring in the document information MUST be the same ring, and a file MUST NOT hold two. Without
+the declaration the ring is not checked, and a reader MUST say so. Reading the ring needs about 11 pixels per mm.
+
+### 15.4 Who is a notary
+
+A reader MAY present a ring or a certificate as a notary's only when the notary's public key is:
+
+1. on the **public registry of notaries**: a Nostr event, kind 30078, `d` tag `digihan-notaries`, signed by the
+   provider's public key, content `{"format": "digihan-notaries-v1", "notaries": [...]}`; each entry has
+   `public_key`, and MAY have `name`, `commission`, `jurisdiction`, `enrolled` (a date), `commission_expires` (a
+   date) and `status` (`"suspended"` entries do not count). The provider's public key is not published yet;
+2. on a list the reader trusts (the reference scanner: digihan.org's sample list, for the examples only: an entry
+   with a `notary` field).
+
+The registration's `time` (for a ring) or the notary's seal's time (for a certificate; the block's time for a seal
+tied to a Bitcoin block) MUST fall within `enrolled` and `commission_expires`; otherwise the notary was not
+commissioned then, and a reader MUST say so. A notary found nowhere is shown as not confirmed: the declaration or
+certificate is then only what its maker wrote. The ring and the certificate are what the registry and list attest;
+the person's own public key need not be on any list.
+
+### 15.5 The notarized document
+
+1. The person stamps the document as usual (section 9): the record, a stamped PDF.
+2. The notary makes a certificate PDF. It carries the record, attached unchanged, and the facts,
+   `digihan-certificate.json` (JSON, any layout):
+
+| Field | Value |
+|---|---|
+| `format` | `"digihan-certificate-v1"` |
+| `act` | the notarial act, e.g. `"acknowledgment"` |
+| `in_person` | `true` |
+| `signer_name` | the name the notary checked |
+| `signer_public_key` | the person's public key (64 hex) |
+| `record_name`, `record_sha256` | the attached record's name and SHA-256 |
+| `record_stamped_at` | the time field of the person's seal (Unix seconds; a block height for a seal tied to a block) |
+| `notary` | as in 15.1 |
+| `time` | the certificate's time, Unix seconds |
+
+3. The notary stamps the certificate PDF with the notary's seal (drawn in black with a ridged edge, so a reader can
+   tell it from the person's seal on paper; the format does not depend on it).
+
+A reader that has checked the notary's seal over the certificate checks inside it:
+
+* `notary.public_key` is the public key of the seal on the certificate; `in_person` is `true`; `time` is within one hour of that seal's
+  time (within three hours of the block's time for a seal tied to a block);
+* a file attached to the certificate has `record_sha256`; it holds exactly one set of seal data; that seal is valid
+  over a file attached inside the record, with a registration carried in the record; no other file inside the
+  record has that file's name;
+* `signer_public_key` is that seal's public key; `record_stamped_at` is its time field; the person's seal is not
+  later than the notary's (when both are tied to blocks, or neither);
+* the record's pages are the document's pages (section 8, the copy shown).
+
+The certificate names the person; the notary, confirmed as in 15.4, attests to it. A reader SHOULD let its user
+open the person's document itself.
 

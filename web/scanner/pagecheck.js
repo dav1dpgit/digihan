@@ -233,19 +233,38 @@ const DHC = (() => {
   // once and use no object streams, so a part written twice, or an object stream, means the PDF was changed after it
   // was made, and a match cannot be confirmed. Stream data (an attached file, say) is skipped, not read as parts.
   // each part (object) written in the file, in file order, with its dictionary's text; stream data is skipped
+  // release 0.8.0: a stream's length given as a reference to another part ("/Length 12 0 R") is looked up, so the
+  // data of an attached file (a whole stamped PDF, say, with its own parts and "endstream" words) is skipped whole
+  function lengthOf(t, dict) {
+    let lm = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/); if (lm) return parseInt(lm[1], 10);
+    lm = dict.match(/\/Length\s+(\d+)\s+(\d+)\s+R/); if (!lm) return null;
+    const re = new RegExp("(?:^|[^0-9])" + lm[1] + "\\s+" + lm[2] + "\\s+obj\\s*(\\d+)\\s*endobj", "g"), got = new Set(); let m;
+    while ((m = re.exec(t))) got.add(m[1]);
+    return got.size === 1 ? parseInt([...got][0], 10) : null;
+  }
   function parts(t, visit) {
     const re = /(\d+)\s+(\d+)\s+obj\b/g; let m;
     while ((m = re.exec(t))) {
       const end = t.indexOf("endobj", m.index), sre = />>\s*stream\r?\n/g; sre.lastIndex = m.index;
       const sm = sre.exec(t), isStream = !!sm && (end < 0 || sm.index < end);
       const dict = t.slice(m.index, isStream ? sm.index + 2 : end < 0 ? t.length : end);
-      if (visit(m[1], dict) === false) return;
+      let data = null;
       if (isStream) {
-        const s0 = sm.index + sm[0].length, lm = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
-        const e = lm ? s0 + parseInt(lm[1], 10) : t.indexOf("endstream", s0);
-        re.lastIndex = Math.max(re.lastIndex, e < 0 ? t.length : e);
-      } else if (end >= 0) re.lastIndex = Math.max(re.lastIndex, end);
+        const s0 = sm.index + sm[0].length, len = lengthOf(t, dict);
+        const e = len !== null ? s0 + len : t.indexOf("endstream", s0);
+        data = [s0, e < 0 ? t.length : e, len !== null];
+      }
+      if (visit(m[1], dict, data) === false) return;
+      if (data) re.lastIndex = Math.max(re.lastIndex, data[1]);
+      else if (end >= 0) re.lastIndex = Math.max(re.lastIndex, end);
     }
+  }
+  // the parts written in the file itself (never those inside an attached file's data): {num, dict, data: [start, end,
+  // its length was given] or null}. The scanner reads seal data, pictures and attached files only from these.
+  function objects(b) {
+    const out = [];
+    parts(td.decode(b), (num, dict, data) => { out.push({ num, dict, data }); });
+    return out;
   }
   function rewritten(b) {
     const seen = new Set(); let how = null;
@@ -257,10 +276,11 @@ const DHC = (() => {
     return how;
   }
   // every set of seal data (DigiHanPayload) written in the file's parts, as hex; attached files are not read
-  function payloads(b) {
-    const out = [];
+  // release 0.8.0: key "DigiHanRegistrationRing" for a registered seal's notary ring (78 bytes, as the payload)
+  function payloads(b, key) {
+    const out = [], name = key === "DigiHanRegistrationRing" ? key : "DigiHanPayload";
     parts(td.decode(b), (num, dict) => {
-      const re = /\/DigiHanPayload\s*(?:\(([0-9a-fA-F]{156})\)|<([0-9a-fA-F\s]+)>)/g; let m;
+      const re = new RegExp("/" + name + "\\s*(?:\\(([0-9a-fA-F]{156})\\)|<([0-9a-fA-F\\s]+)>)", "g"); let m;
       while ((m = re.exec(dict))) {
         if (m[1]) { out.push(m[1].toLowerCase()); continue; }
         const h = m[2].replace(/\s+/g, ""); let s = "";
@@ -573,6 +593,6 @@ const DHC = (() => {
     const doc = await L.PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
     return attachedFiles(L, doc);
   }
-  return { check, tokens, drawing, comparer, rewritten, payloads, pictureDiff, attachedFiles, listAttached, jpegOrientation, LOSSLESS_LIMIT, LOSSY_LIMIT };
+  return { check, tokens, drawing, comparer, rewritten, payloads, objects, pictureDiff, attachedFiles, listAttached, jpegOrientation, LOSSLESS_LIMIT, LOSSY_LIMIT };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = DHC;

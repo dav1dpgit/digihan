@@ -6,7 +6,7 @@
 // Stream: 28-bit sync 0xE769C57 || RS(123,78) codeword bits, track-major from the innermost
 // track; bit 0 starts at 12 o'clock under the key bridge and the stream runs clockwise.
 "use strict";
-const DECODER_RELEASE = "0.7.12";     // the scanner page compares this with its own release (an older copy shows up)
+const DECODER_RELEASE = "0.8.0";      // the scanner page compares this with its own release (an older copy shows up)
 
 // v0.2: 28-bit sync 0xE769C57 (low cyclic autocorrelation, runs <= 3).
 // 28 + 8*(78+45) === 1012 === ring capacity: no blank arc, spare capacity
@@ -911,7 +911,31 @@ function decodeInk(ink, w, h) {
   return outermost(decodeGray(ink, w, h), decodeOutlines(ink, w, h)) || decodePlates(ink, w, h) || decodeCorners(ink, w, h);
 }
 
+// ---------------- a registered seal: the notary's ring outside the seal (release 0.8.0) ----------------
+// A registered seal (SPEC.md section 10) is an ordinary round seal with a second ring of dots around it: the
+// notary's signature over the person's declaration, at REG_GEOM (58.2 mm across, 4 tracks; its locator ring is the
+// second line of the double rim). It is read after the seal inside it: a square around that seal, large enough for
+// the ring, is read with REG_GEOM. The ring must share the seal's centre and be the size REG_GEOM gives for the
+// seal's own size, so a ring that is only nearby is not taken for it. Outside the picture counts as paper.
+const REG_GEOM = Geometry(58.2, 4, 0.6, false);
+function decodeRegistration(gray, w, h, inner) {
+  // a round seal read small can come back as the square profile; its scale (rimPx per rRimOut) is the same
+  if (!inner || !inner.rimPx || !inner.geom) return null;
+  const k = REG_GEOM.rRimOut / inner.geom.rRimOut, side = Math.round(2 * inner.rimPx * k * 1.18);
+  if (side < 64 || side > 6000) return null;
+  const x0 = Math.round(inner.cx - side / 2), y0 = Math.round(inner.cy - side / 2), out = new Uint8Array(side * side).fill(255);
+  for (let y = 0; y < side; y++) {
+    const sy = y0 + y; if (sy < 0 || sy >= h) continue;
+    for (let x = 0; x < side; x++) { const sx = x0 + x; if (sx >= 0 && sx < w) out[y * side + x] = gray[sy * w + sx]; }
+  }
+  const r = decodeWithGeom(makeImg(out, side, side), REG_GEOM);
+  if (!r) return null;
+  const cx = r.cx + x0, cy = r.cy + y0;
+  if (Math.abs(r.rimPx / (inner.rimPx * k) - 1) > 0.08 || Math.hypot(cx - inner.cx, cy - inner.cy) > 0.08 * inner.rimPx) return null;
+  return { ...r, cx, cy };
+}
+
 if (typeof module !== "undefined") {
   module.exports = { DECODER_RELEASE, decodeGray, decodePhoto, decodePicture, decodeInk, decodeInkFrame, inkGray, decodeCorners, decodePlates, sealPlates, sealOutlines, decodeWithGeom, makeImg, Geometry, PROFILES,
-                     parsePayload, rsDecode };
+                     parsePayload, rsDecode, decodeRegistration, REG_GEOM };
 }

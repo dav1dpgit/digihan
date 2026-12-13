@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v36 · release <span id="relCode">0.7.12</span> · format v0.5</div>
+    <div class="v">scanner v37 · release <span id="relCode">0.8.0</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -160,6 +160,10 @@ input[type=file] { display:none; }
       <div class="row"><div class="m" id="m_doc"></div><div class="v"><div class="k" id="k_doc"></div><div id="r_doc"></div>
         <a class="scan-btn primary hide" id="openSigned" target="_blank" rel="noopener">Open the signed file</a></div></div>
       <div class="row hide" id="ck_pages"><div class="m" id="m_pages"></div><div class="v"><div class="k" id="k_pages"></div><div id="r_pages"></div></div></div>
+      <div class="row hide" id="ck_reg"><div class="m" id="m_reg"></div><div class="v"><div class="k" id="k_reg"></div><div id="r_reg"></div></div></div>
+      <div class="row hide" id="ck_nz"><div class="m" id="m_nz"></div><div class="v"><div class="k" id="k_nz"></div><div id="r_nz"></div>
+        <a class="scan-btn primary hide" id="openNotarized" target="_blank" rel="noopener">Open the notarized document</a></div></div>
+      <div class="row hide" id="ck_notary"><div class="m" id="m_notary"></div><div class="v"><div class="k" id="k_notary"></div><div id="r_notary"></div></div></div>
       <div class="row hide" id="ck_files"><div class="m" id="m_files"></div><div class="v"><div class="k" id="k_files"></div><div id="r_files"></div></div></div>
       <div class="row"><div class="m" id="m_key"></div><div class="v"><div class="k" id="k_key"></div>
         <div id="r_signer"></div><div class="key hide" id="r_npub"></div>
@@ -201,6 +205,7 @@ input[type=file] { display:none; }
 <script src="verify.js"></script>
 <script src="ots.js"></script>
 <script src="pagecheck.js"></script>
+<script src="notary.js"></script>
 <script>if ("serviceWorker" in navigator && window.isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 <script>
 "use strict";
@@ -218,7 +223,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.7.12";
+const RELEASE = "0.8.0";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -243,7 +248,7 @@ async function showResult(r, inside, src) {
   const dg = await crypto.subtle.digest("SHA-256", p);
   $("r_digest").textContent = Array.from(new Uint8Array(dg).slice(0, 4),
     b => b.toString(16).padStart(2, "0")).join("");
-  $("r_geom").textContent = r.geom ? (r.geom.square ? "square · kakuin " : "round · jitsuin ") + r.geom.d + "mm" : "—";
+  $("r_geom").textContent = r.geom ? (r.geom.square ? "square · kakuin " : "round · jitsuin ") + r.geom.d + "mm" + (r.ring ? ", inside a notary's ring (" + REG_GEOM.d + " mm)" : "") : "—";
   $("r_ver").textContent = parsed.ver + (parsed.ver === 2 ? " · a Nostr stamp event" : "") + " (flags " + parsed.flags + ")";
   $("r_fp").textContent = parsed.fp.replace(/(.{4})(?=.)/g, "$1 ");
   $("r_ts").textContent = (parsed.flags & 1) ? "Not checked yet."
@@ -256,7 +261,7 @@ async function showResult(r, inside, src) {
   sheet.classList.add("up");
   if (navigator.vibrate) navigator.vibrate(60);
   current = { payload: p, fp: parsed.fp, keys: null, extraKeys: [], docs: [], picks: [], proofs: [], pngs: [], digest: DHV.hex(new Uint8Array(dg)),
-              tsText: $("r_ts").textContent, anchorN: (parsed.flags & 1) ? parsed.ts : null };
+              tsText: $("r_ts").textContent, anchorN: (parsed.flags & 1) ? parsed.ts : null, ring: r.ring || (src && src.ring) || null, decl: null };
   $("r_signer").textContent = "Not found yet."; $("r_doc").textContent = "No document file loaded yet."; $("r_artbox").classList.add("hide");
   $("r_proof").textContent = "Not checked yet."; clearChecks(current);
   if (inside) await useInside(current, inside.list, inside.from, null, inside.container);   // v17: a stamped picture carries its files
@@ -282,7 +287,7 @@ function loop() {
       // v27: every third frame is read by the ink's colour (a seal with a transparent background on a picture)
       const r = frames % 3 === 0 ? decodeInkFrame(inkGray(d, w, h), w, h) : decodeGray(g, w, h);
       const ms = Math.round(performance.now() - t0);
-      if (r) { busy = false; showResult(r); return; }
+      if (r) { busy = false; showResult(withRing(r, g, w, h)); return; }
       if (frames % 4 === 0) say("scanning · " + frames + " frames · " + ms + "ms");
     } catch (e) { /* keep scanning */ }
     busy = false;
@@ -461,7 +466,7 @@ async function findKeys(fp, extra) {
   const reg = await registry(), e = reg.entries && reg.entries[fp];
   if (e) {
     const pub = DHV.unhex(e.pubkey);
-    if (await DHV.fingerprint(pub) === fp) out.push({ pub, regs: e.registrations || [], docs: e.documents || [], center: e.center, source: "digihan.org sample list" });
+    if (await DHV.fingerprint(pub) === fp) out.push({ pub, regs: e.registrations || [], docs: e.documents || [], center: e.center, declaration: e.declaration || null, source: "digihan.org sample list" });
   }
   if (!out.length) {
     verdict("work", "Seal read — looking up the signer's public key", "Asking Nostr relays for the signer's registration (by public key id only).");
@@ -525,8 +530,8 @@ const KEYS_HERE = " against the public keys saved on this phone and on digihan.o
 function mark(id, st) { const m = $(id); m.textContent = MARK[st] || ""; m.className = "m" + (st ? " " + st : ""); }
 function row(markId, textId, st, text) { mark(markId, st); $(textId).textContent = text; }
 function clearChecks(c) {
-  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages", "m_files"]) mark(id, "");
-  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "ck_files", "openSigned"]) $(id).classList.add("hide");
+  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages", "m_files", "m_reg", "m_nz", "m_notary"]) mark(id, "");
+  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "ck_files", "ck_reg", "ck_nz", "ck_notary", "openSigned", "openNotarized"]) $(id).classList.add("hide");
   $("k_doc").textContent = "Signature in the seal's ring, checked with the public key, against the SHA-256 hash of the document file";
   $("k_key").textContent = "Public key" + KEYS_HERE;
   $("k_name").textContent = "Name in the public key's Nostr profile against the name file on that name's website";
@@ -552,6 +557,7 @@ async function showValid(c, k, r, docText, distinct, d) {
   clearChecks(c);
   row("m_doc", "r_doc", "ok", docText);
   const pages = showSigned(c, d, k, r);                              // v35: the signed file, and the pages shown around it
+  const notarial = notaryChecks(c, d, k, r).catch(e => ({ status: "none" }));   // v37: a registered seal; a notarized document
   keyRow("wait", "Checking.", k);
   row("m_proof", "r_proof", c.proofs.length ? "wait" : "none", c.proofs.length ? "Checking." : "None with this seal.");
   if (!c.proofs.length) $("k_proof").textContent = "OpenTimestamps proof";
@@ -560,7 +566,7 @@ async function showValid(c, k, r, docText, distinct, d) {
   // the name is asked for alongside; the result does not wait for it (relays or the domain may be slow)
   const asked = trust && trust.kind === "sample" ? Promise.resolve(null) : signerName(pubHex).catch(() => null);
   const tw = await timeWindow(c, anchored);
-  const pg = await pages;
+  const pg = await pages, nt = await notarial;
   if (c !== current || c.shown !== run) return;
   if (anchored !== null) row("m_ts", "r_ts", "ok", "Match. Stamped no earlier than block " + num(anchored) + (tw.aTime ? ", mined " + utc(tw.aTime) : "") + ".");
   else row("m_ts", "r_ts", "none", c.tsText);
@@ -604,6 +610,7 @@ async function showValid(c, k, r, docText, distinct, d) {
     }
     if (pg && pg.status === "differ")            // v35: the signature is good, but the pages shown are not the signed file
       return verdict("bad", pg.headline, pg.why);
+    if (nt && nt.headline && !(level === "bad" && nt.kind !== "bad")) return verdict(nt.kind, nt.headline, nt.why || "");   // v37: the notary's ring, or a notarized document
     if (distinct.length > 1) {                   // v14: different public keys with this public key id (the 8 bytes match, the keys do not)
       const others = distinct.filter(x => DHV.hex(x.pub) !== pubHex).map(x => DHV.npubEncode(x.pub) + " (from " + fromText(x) + ")");
       mark("m_key", "warn");
@@ -770,6 +777,7 @@ async function filesCheck(c, d, k, r, L) {
     if (e) { add(DHV.isStampEvent(e[1]) ? "the stamp record" : "the signer's registration record"); continue; }
     if (sha && centers.has(sha)) { add("the seal's artwork"); continue; }
     if (f.bytes && DHO.isProof(f.bytes)) { try { const p = await DHO.load(f.bytes); if (DHV.hex(p.digest) === payloadSha) { add("the time proof"); continue; } } catch (e2) {} }
+    if (f.bytes && c.ring && DHR.isDeclaration(f.bytes) && (await DHR.checkRegistration(c.ring, f.bytes, { pub: k.pub })).ok) { add("the notary's declaration"); continue; }   // v37
     if (f.bytes && own.some(o => o.name === f.name && o.bytes && DHV.hex(o.bytes) === DHV.hex(f.bytes))) { add("the signed file's own attached files"); continue; }
     (signedNames.has(f.name) || f.name === d.container.signedName ? decoys : other).push(f.name + (f.bytes ? " (" + f.bytes.length + " bytes)" : " (unreadable)"));
   }
@@ -812,6 +820,125 @@ function showSigned(c, d, k, r) {
     return res;
   })().catch(e => { row("m_pages", "r_pages", "warn", "Not compared (" + e.message + "). Read the signed file itself."); return { status: "none" }; });
 }
+// ---------------- v37: a registered seal, and a notarized document (notary.js; SPEC.md section 15) ----------------
+// A registered seal has the notary's ring around it: the notary's private key signed the person's declaration file,
+// which names the seal's public key, its artwork and the person. A notarized document is a certificate PDF that the
+// notary stamped; it carries the person's stamped PDF, attached unchanged, and the certificate's facts. Who is a
+// notary comes only from the public registry of notaries (signed with the provider's private key) and, for the
+// examples, digihan.org's sample list; never from the files themselves.
+function withRing(r, gray, w, h) {               // the notary's ring, read once the seal inside it is read (digihan.js)
+  if (r && !r.ring) { try { const g = decodeRegistration(gray, w, h, r); if (g) r.ring = g.data; } catch (e) {} }
+  return r;
+}
+const PROVIDER = null;                           // the provider's public key (hex) that signs the registry of notaries: not published yet
+let notaryCache;
+async function notaryList() {
+  if (notaryCache !== undefined) return notaryCache;
+  if (!PROVIDER) return (notaryCache = null);
+  let best = null;
+  for (const { ev } of await queryRelays({ kinds: [30078], authors: [PROVIDER], "#d": ["digihan-notaries"], limit: 5 }, 4000)) {
+    const n = await DHR.verifyRegistry(ev, PROVIDER);
+    if (n && (!best || ev.created_at > best.t)) best = { t: ev.created_at, n };
+  }
+  return (notaryCache = best ? best.n : null);
+}
+const day = t => utc(t).slice(0, 10);
+async function notaryRow(c, pubHex, time, what, dated) {
+  const reg = await registry(), st = await DHR.notaryStatus(pubHex, time, await notaryList(), reg.entries || {}), e = st.entry || {};
+  const who = [e.name, e.commission ? "commission " + e.commission : "", e.jurisdiction].filter(Boolean).join(", ");
+  if (c !== current) return { ...st, who };
+  $("ck_notary").classList.remove("hide");
+  $("k_notary").textContent = what + " against the public registry of notaries and digihan.org's sample list";
+  if (st.status === "enrolled") row("m_notary", "r_notary", "ok", "Match: on the public registry of notaries: " + who + ".");
+  else if (st.status === "sample") row("m_notary", "r_notary", "ok", "Match: on digihan.org's sample list: " + who + ".");
+  else if (st.status === "lapsed") row("m_notary", "r_notary", "bad", "No match: the commission of " + (e.name || "this notary")
+    + (e.commission || e.jurisdiction ? " (" + [e.commission, e.jurisdiction].filter(Boolean).join(", ") + ")" : "")
+    + (e.commission_expires && day(time) > e.commission_expires ? " ended on " + e.commission_expires : e.enrolled ? " began on " + String(e.enrolled).slice(0, 10) : " was not in force")
+    + ", and " + dated + " " + day(time) + ".");
+  else row("m_notary", "r_notary", "warn", "No match: not on the public registry of notaries" + (PROVIDER ? "" : " (not published yet)")
+    + " and not on digihan.org's sample list.");
+  return { ...st, who };
+}
+async function notaryChecks(c, d, k, r) {
+  if (c.ring) return registeredCheck(c, k, r);
+  if (!d || !d.bytes || MIME(d.bytes) !== "application/pdf") return null;
+  const L = await loadPdfLib(); if (!L) return null;
+  const f = DHV.parse(c.payload);
+  let blockTime = null;
+  if (f.flags & 1) { const b = await blockHashAt(f.ts).catch(() => null); blockTime = b && Number.isFinite(b.time) ? b.time : null; }
+  const lists = b => DHC.listAttached(L, b);
+  if ((f.flags & 1) && blockTime === null) {      // the certificate's time is checked against the block's time
+    const files = await lists(d.bytes).catch(() => []);
+    if (!files.some(x => x.bytes && DHR.isCertificate(x.bytes))) return null;
+    $("ck_nz").classList.remove("hide"); row("m_nz", "r_nz", "warn", "Not checked: the time of the Bitcoin block the notary's seal is tied to could not be fetched.");
+    return { kind: "warn", headline: "Notary's seal valid · notarized document NOT checked", why: "Try again when the phone is online." };
+  }
+  const nz = await DHR.checkNotarized(d.bytes, { pub: k.pub, ts: f.ts, blockTime }, { listAttached: lists, payloads: DHC.payloads, blockHashAt });
+  if (!nz) return null;
+  const p = nz.person, facts = nz.facts || {};
+  let pages = null;
+  if (p) {
+    pages = await DHC.check(p.stamped.bytes, p.docBytes, L, pic => sealPicture(L, pic, p.payload), { decodePicture: picturePixels })
+      .catch(e => ({ status: "none", text: "Not compared (" + e.message + ").", notes: [] }));
+  }
+  if (c !== current) return null;
+  $("ck_nz").classList.remove("hide");
+  $("k_nz").textContent = "Person's seal on the record attached to the certificate, checked with the person's public key, against the document inside the record";
+  const pAnch = p && (DHV.parse(p.payload).flags & 1), when = p ? (pAnch ? "no earlier than Bitcoin block " + num(p.ts) : utc(p.ts)) : "";
+  if (p) {
+    const a = $("openNotarized"), type = MIME(p.docBytes);
+    a.href = URL.createObjectURL(new Blob([p.docBytes], { type }));
+    if (type === "application/octet-stream") a.download = p.docName; else a.removeAttribute("download");
+    a.classList.remove("hide");
+  }
+  if (!nz.ok) {
+    row("m_nz", "r_nz", "bad", "No match. " + nz.problems.join(" "));
+    await notaryRow(c, DHV.hex(k.pub), blockTime !== null ? blockTime : f.ts, "Notary's public key", "the notary's seal is dated");
+    return { kind: "bad", headline: "This notarized document does NOT check out", why: nz.problems[0] };
+  }
+  const pg = pages && pages.status === "match" ? " The record's pages match the document." : pages && pages.status === "differ" ? " The record's pages are NOT the document: " + pages.text
+    : pages ? " The record's pages were not compared: " + pages.text : "";
+  row("m_nz", "r_nz", pages && pages.status === "differ" ? "bad" : "ok", "Match: " + (facts.signer_name || "the signer") + "'s seal, stamped " + when + ", over " + p.docName + "." + pg);
+  const st = await notaryRow(c, DHV.hex(k.pub), blockTime !== null ? blockTime : f.ts, "Notary's public key", "the notary's seal is dated");
+  if (pages && pages.status === "differ") return { kind: "bad", headline: "The pages of the notarized record are NOT the signed document",
+    why: "Both seals are valid for the files inside, but the record's pages are not the document's pages. Read the document itself: tap Open the notarized document." };
+  if (st.status === "lapsed") return { kind: "bad", headline: "The notary was not commissioned at the time of this seal", why: "" };
+  const acted = "certified that " + (facts.signer_name || "the signer") + " appeared in person and acknowledged " + p.docName + ", on " + day(facts.time) + ".";
+  if (st.status === "enrolled" || st.status === "sample") return { kind: "ok", headline: "Notarized document · both seals valid",
+    why: "The notary " + st.who + (st.status === "sample" ? " (an example on digihan.org's sample list)" : "") + " " + acted };
+  return { kind: "warn", headline: "Both seals valid · notary NOT confirmed",
+    why: "The notary's public key is not on the public registry of notaries or digihan.org's sample list, so the certificate is only what its maker wrote." };
+}
+async function registeredCheck(c, k, r) {
+  $("ck_reg").classList.remove("hide");
+  $("k_reg").textContent = "Notary's ring around the seal, checked with the notary's public key, against the declaration file";
+  const rf = DHV.parse(c.ring), center = r && r.reg ? DHV.tag(r.reg, "center_hash") : null;
+  if (!c.decl && k.declaration && k.declaration.url) try {          // a sample seal's declaration, published with it
+    const b = new Uint8Array(await (await fetch(k.declaration.url)).arrayBuffer());
+    if (DHV.hex(await DHV.sha256(b)) === k.declaration.sha256 && DHR.isDeclaration(b)) c.decl = b;
+  } catch (e) {}
+  if (c !== current) return null;
+  if (!c.decl) {
+    row("m_reg", "r_reg", "warn", "Not checked: the declaration file is not here. The ring was signed with the private key of public key id "
+      + rf.fp.replace(/(.{4})(?=.)/g, "$1 ") + ". Load the declaration, or the stamped file that carries it, with Check against a document….");
+    return { kind: "warn", headline: "Signature valid · notary's ring NOT checked",
+      why: "The seal inside the ring is checked. The ring is the notary's registration of this seal; checking it needs the declaration file." };
+  }
+  const f = DHV.parse(c.payload);
+  const g = await DHR.checkRegistration(c.ring, c.decl, { pub: k.pub, center, ts: (f.flags & 1) ? null : f.ts });
+  if (c !== current) return null;
+  if (!g.ok) { row("m_reg", "r_reg", "bad", "No match. " + g.problems.join(" ")); return { kind: "bad", headline: "The notary's ring does NOT match this seal", why: g.problems[0] }; }
+  const dd = g.decl;
+  row("m_reg", "r_reg", "ok", "Match: the notary's private key signed the declaration that registers this public key and artwork to " + dd.name + " on " + day(dd.time)
+    + ", and its challenge was signed with this public key's private key.");
+  const st = await notaryRow(c, dd.notary.public_key, dd.time, "Notary's public key from the declaration", "the registration is dated");
+  if (st.status === "lapsed") return { kind: "bad", headline: "The notary was not commissioned when this seal was registered", why: "" };
+  if (st.status === "enrolled" || st.status === "sample") return { kind: "ok", headline: "Registered seal of " + dd.name,
+    why: "This public key's private key signed this exact file. The notary " + st.who + (st.status === "sample" ? " (an example on digihan.org's sample list)" : "")
+      + " registered this public key to " + dd.name + " on " + day(dd.time) + "." };
+  return { kind: "warn", headline: "Signature valid · notary NOT confirmed",
+    why: "The ring matches its declaration, but the notary's public key is not on the public registry of notaries or digihan.org's sample list, so the declaration is only what its maker wrote." };
+}
 async function runCheck() {
   const c = current; if (!c) return;
   clearChecks(c); c.shown = null;               // v29: a name still being asked for no longer answers for this check
@@ -830,7 +957,7 @@ async function runCheck() {
       nextStep("Load the stamped PDF or stamped picture instead: it carries the signer's public key as well as the original. "
         + "Or add the signer's public key below, then load the file again.", "Load the stamped PDF or picture…");
     } else {
-      verdict("next", "Seal read", "The ring is read. The signer's public key is not on this phone yet.");
+      verdict("next", "Seal read", "The ring is read. The signer's public key is not on this phone yet." + (c.ring ? " The notary's ring around the seal is read too; it is checked with the document." : ""));
       nextStep("Load the stamped PDF or stamped picture. It carries the signer's public key and the original file, so nothing else is needed. "
         + "Or add the signer's public key below.", "Load the stamped PDF or picture…");
     }
@@ -877,7 +1004,8 @@ async function runCheck() {
     }
   }
   if (!docs.length) {
-    verdict("next", "Seal read · signer's public key found", "The signature covers the document, so the document is needed to check it.");
+    verdict("next", "Seal read · signer's public key found", "The signature covers the document, so the document is needed to check it."
+      + (c.ring ? " The notary's ring around the seal is checked with it." : ""));
     nextStep("Load the original file, or the stamped PDF or picture that carries it. It is checked on this phone; your file is not uploaded.",
       "Load the document…");
     return;
@@ -896,17 +1024,11 @@ async function runCheck() {
 // The picked file itself, plus any file attached inside a PDF (a sealed PDF carries its original).
 async function pdfAttachments(bytes) {
   const out = [], txt = new TextDecoder("latin1").decode(bytes);
-  const re = /\/Type\s*\/EmbeddedFile/g; let m;
-  while ((m = re.exec(txt))) {
-    // the keyword "stream" right after the dictionary's ">>"; "/Subtype /application#2Foctet-stream" must not count (v12)
-    const sre = />>\s*stream\r?\n/g; sre.lastIndex = m.index; const sm = sre.exec(txt);
-    const objStart = txt.lastIndexOf(" obj", m.index), st = sm ? sm.index + 2 : -1;
-    if (objStart < 0 || st < 0) continue;
-    const dict = txt.slice(objStart, st);
-    const s0 = sm.index + sm[0].length;
-    const lm = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/);
-    let s1 = lm ? s0 + parseInt(lm[1], 10) : txt.indexOf("endstream", s0);
-    if (!lm) { while (s1 > s0 && (txt[s1 - 1] === "\n" || txt[s1 - 1] === "\r")) s1--; }
+  for (const o of DHC.objects(bytes)) {             // v37: the PDF's own parts only, not files inside its attached files
+    if (!o.data || !/\/Type\s*\/EmbeddedFile\b/.test(o.dict)) continue;
+    const dict = o.dict, s0 = o.data[0];
+    let s1 = o.data[1];
+    if (!o.data[2]) { while (s1 > s0 && (txt[s1 - 1] === "\n" || txt[s1 - 1] === "\r")) s1--; }
     let data = bytes.slice(s0, s1);
     if (/\/Filter\s*\/FlateDecode/.test(dict) && typeof DecompressionStream !== "undefined") {
       try { data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer()); } catch (e) { continue; }
@@ -921,8 +1043,9 @@ $("docIn").addEventListener("change", async ev => {
   if (!f || !current) return;
   const bytes = new Uint8Array(await f.arrayBuffer()), c = current;
   if (DHO.isProof(bytes)) { c.proofs.push({ bytes, from: f.name }); runCheck(); return; }   // a .ots time proof
+  if (DHR.isDeclaration(bytes)) { c.decl = bytes; runCheck(); return; }                   // v37: a registered seal's declaration
   if (await addKeyFrom(c, bytes, "the registration file " + f.name)) { runCheck(); return; }  // a registration.json
-  const pick = { name: f.name, docs: [{ name: f.name, sha: await DHV.sha256(bytes) }] };   // v23: checked by itself
+  const pick = { name: f.name, docs: [{ name: f.name, sha: await DHV.sha256(bytes), bytes }] };   // v23: checked by itself (v37: a certificate PDF is opened)
   const box = { name: f.name, bytes, signedName: pdfSignedName(bytes) };              // v35: where the signed file came from
   if (/^%PDF/.test(new TextDecoder("latin1").decode(bytes.slice(0, 5)))) await useInside(c, await pdfAttachments(bytes), f.name, pick.docs, { ...box, kind: "pdf" });
   else if (isPng(bytes)) await useInside(c, pngInside(bytes), f.name, pick.docs, { ...box, kind: "picture" });         // v17: a stamped picture
@@ -936,22 +1059,21 @@ $("docIn").addEventListener("change", async ev => {
 // (DigiHanPayload) and attach the signed file, the key record, the artwork and the time proof. The seal
 // drawn on the cover page is read too, from its picture inside the PDF, and must match.
 // v35: the signed file's name, from the stamping page's DigiHanSealedFile (a hex string of UTF-16 text), for saving it
+// v37: seal data, the signed file's name, pictures and attached files are read only from the PDF's own parts
+// (DHC.objects), never from inside an attached file: a stamped PDF attached to another one (a notarized document
+// carries the person's stamped PDF) has its own seal data and seal picture, which are not this PDF's
+const ownText = bytes => DHC.objects(bytes).map(o => o.dict).join("\n");
 function pdfSignedName(bytes) {
-  const m = new TextDecoder("latin1").decode(bytes).match(/\/DigiHanSealedFile\s*(?:<([0-9a-fA-F\s]+)>|\(([^)]{1,200})\))/);
+  const m = ownText(bytes).match(/\/DigiHanSealedFile\s*(?:<([0-9a-fA-F\s]+)>|\(([^)]{1,200})\))/);
   if (!m) return null;
   if (m[2]) return m[2].replace(/[^\w.\- ]/g, "_");
   const h = m[1].replace(/\s+/g, ""); let s = "";
   for (let i = 0; i + 3 < h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16));
   return s.replace(/^\ufeff/, "").replace(/[^\w.\- ]/g, "_") || null;
 }
-function pdfSealData(bytes) {
-  const t = new TextDecoder("latin1").decode(bytes);
-  let m = t.match(/\/DigiHanPayload\s*\(([0-9a-fA-F]{156})\)/);
-  if (m) return DHV.unhex(m[1].toLowerCase());
-  m = t.match(/\/DigiHanPayload\s*<([0-9a-fA-F\s]+)>/);              // a hex string holding the same text
-  if (m) { const h = m[1].replace(/\s+/g, ""); let s = ""; for (let i = 0; i + 1 < h.length; i += 2) s += String.fromCharCode(parseInt(h.slice(i, i + 2), 16));
-    s = s.replace(/^þÿ/, "").replace(/\u0000/g, ""); if (/^[0-9a-f]{156}$/i.test(s)) return DHV.unhex(s.toLowerCase()); }
-  return null;
+function pdfSealData(bytes) {                    // v37: the one set of seal data in the PDF's own parts (DHC.payloads)
+  const sets = [...new Set(DHC.payloads(bytes))];
+  return sets.length === 1 && sets[0] !== "unreadable" ? DHV.unhex(sets[0]) : null;
 }
 function a85(data) {                                                // ASCII85 (reportlab writes pictures this way)
   const out = []; let n = 0, k = 0;
@@ -980,15 +1102,15 @@ function unpredict(d, colors, columns) {                            // PNG row f
   return out;
 }
 async function pdfImages(bytes) {                                   // square-ish pictures as gray pixels
-  const out = [], txt = new TextDecoder("latin1").decode(bytes), re = /\/Subtype\s*\/Image/g; let m;
-  while ((m = re.exec(txt)) && out.length < 12) {
+  const out = [];
+  for (const o of DHC.objects(bytes)) {             // v37: the PDF's own parts only, not pictures inside its attached files
+    if (out.length >= 12) break;
+    if (!o.data || !/\/Subtype\s*\/Image\b/.test(o.dict)) continue;
     try {
-      const objStart = txt.lastIndexOf(" obj", m.index), sre = />>\s*stream\r?\n/g; sre.lastIndex = m.index; const sm = sre.exec(txt);
-      if (objStart < 0 || !sm) continue;
-      const dict = txt.slice(objStart, sm.index + 2), num = k => { const q = dict.match(new RegExp("/" + k + "\\s+(\\d+)(?!\\s+\\d+\\s+R)")); return q ? +q[1] : null; };
+      const dict = o.dict, num = k => { const q = dict.match(new RegExp("/" + k + "\\s+(\\d+)(?!\\s+\\d+\\s+R)")); return q ? +q[1] : null; };
       const w = num("Width"), h = num("Height"), bpc = num("BitsPerComponent") || 8;
       if (!w || !h || w < 150 || h < 150 || w / h > 1.25 || h / w > 1.25 || bpc !== 8 || /\/ImageMask\s+true/.test(dict)) continue;
-      const s0 = sm.index + sm[0].length, len = num("Length"); if (!len) continue;
+      const s0 = o.data[0], len = o.data[1] - o.data[0]; if (!o.data[2] || !len) continue;
       let data = bytes.slice(s0, s0 + len), jpeg = false;
       const filters = (dict.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/) || ["", ""])[1].match(/\w+/g) || [];
       for (const fl of filters) {
@@ -1029,11 +1151,18 @@ async function checkStampedPdf2(f, b) {
     return showResult({ data: meta || DHV.unhex(sets[0]), geom: null, corrected: null }, null, { from: f.name,
       mismatchTitle: "This PDF holds more than one set of seal data", mismatch: "A PDF changed after it was made can hold one set the scanner reads and another a PDF viewer goes by. Do not rely on this PDF." });
   }
+  // v37: a registered seal's notary ring, also kept in the file; it is checked against its declaration either way
+  const rings = [...new Set(DHC.payloads(b, "DigiHanRegistrationRing"))], metaRing = rings.length === 1 && rings[0] !== "unreadable" ? DHV.unhex(rings[0]) : null;
+  if (rings.length && !metaRing) {
+    frames = 1;
+    return showResult({ data: meta || DHV.unhex(sets[0]), geom: null, corrected: null }, null, { from: f.name,
+      mismatchTitle: "This PDF holds more than one notary's ring", mismatch: "A PDF changed after it was made can hold one ring the scanner reads and another a PDF viewer goes by. Do not rely on this PDF." });
+  }
   let drawn = null;
   // v22: every seal drawn in the PDF is read; the one that matches the stored seal data wins (a picture shown
   // on a later page may itself contain a different seal)
   for (const im of await pdfImages(b)) {
-    const r = decodePhoto(im.g, im.w, im.h); if (!r) continue;
+    const r = withRing(decodePhoto(im.g, im.w, im.h), im.g, im.w, im.h); if (!r) continue;
     if (!meta || DHV.hex(r.data) === DHV.hex(meta)) { drawn = r; break; }
     if (!drawn) drawn = r;
   }
@@ -1042,13 +1171,18 @@ async function checkStampedPdf2(f, b) {
   const inside = { list: await pdfAttachments(b), from: f.name, container: { name: f.name, bytes: b, kind: "pdf", signedName: pdfSignedName(b) } };
   if (meta && drawn && DHV.hex(drawn.data) !== DHV.hex(meta))
     return showResult(drawn, inside, { from: "the seal drawn in " + f.name, mismatch: "The seal drawn in this PDF does not match the seal data in its file. Do not rely on this PDF." });
+  if (drawn && drawn.ring && metaRing && DHV.hex(drawn.ring) !== DHV.hex(metaRing))
+    return showResult(drawn, inside, { from: "the seal drawn in " + f.name, mismatchTitle: "The notary's ring drawn and the ring in the file differ",
+      mismatch: "The notary's ring drawn in this PDF does not match the ring in its file. Do not rely on this PDF." });
+  if (drawn && !drawn.ring && metaRing) drawn.ring = metaRing;
   if (drawn) return showResult(drawn, inside, { from: "the seal drawn in " + f.name + (meta ? " (matches the file's seal data)" : "") });
-  showResult({ data: meta, geom: null, corrected: null }, inside, { from: "the seal data in " + f.name + " (the drawn seal could not be read from the file)" });
+  showResult({ data: meta, geom: null, corrected: null, ring: metaRing }, inside, { from: "the seal data in " + f.name + " (the drawn seal could not be read from the file)" });
 }
 
 // the files a stamped PDF or a stamped picture carries: the original, the registration, the artwork, the time proof
 async function useInside(c, list, from, into, container) {
   into = into || c.docs;
+  list = list.filter(a => { if (DHR.isDeclaration(a)) { c.decl = a; return false; } return true; });   // v37: a registered seal's declaration
   for (const a of list) {
     if (DHO.isProof(a)) c.proofs.push({ bytes: a, from: "the proof inside " + from });
     else if (await addKeyFrom(c, a, "the registration inside " + from)) continue;
@@ -1292,7 +1426,7 @@ $("fileIn").addEventListener("change", async ev => {
     // v7: a photo or screenshot is searched for the seal's outline (a dark toolbar or an off-center seal
     // no longer hides it), and tried inverted for a seal shown light on dark. v27: then read by the ink's
     // colour, for a seal with a transparent background
-    const r = decodePhoto(g, w, h) || decodeInk(inkGray(d, w, h), w, h);
+    const r = withRing(decodePhoto(g, w, h), g, w, h) || decodeInk(inkGray(d, w, h), w, h);
     if (r) showResult(r, inside);
     else { say("no seal decoded in that photo — try closer or flatter"); if (raw) offerLookup(f.name, raw); }
     ev.target.value = "";

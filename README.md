@@ -141,6 +141,16 @@ if they differ (release 0.7.11; `web/scanner/pagecheck.js`, and `python/pagechec
 release 0.7.12 it also compares a stamped picture with the signed picture outside the seal's corner, checks the
 picture a stamped PDF shows on page 2, and names any attached file that is not part of the stamp.
 
+Release 0.8.0 adds registered seals and notarized documents (SPEC.md section 15; `web/scanner/notary.js`, and
+`python/notary.py` in `verify_pdf.py`). A registered seal (実印) has a notary's ring around it: the notary's private
+key signs a declaration file that registers the seal's public key and artwork to a named person, after the person's
+private key signs the notary's challenge. A notarized document is a certificate PDF stamped by the notary that
+carries the person's stamped PDF unchanged. The scanner reads the ring, checks it against the declaration, checks a
+notarized document at both levels, and opens the person's document. Who is a notary comes only from the public
+registry of notaries (not published yet) or, for the examples, digihan.org's sample list; `verify_pdf.py` takes
+either with `--notaries`. The stamping page draws neither yet. From this release the scanner reads seal data,
+pictures and attached files only from a PDF's own objects, never from inside an attached file.
+
 ## Stamp and check PDFs (Python 3.10+)
 
 ```
@@ -198,6 +208,8 @@ node web/sealer/dhseal.test.js          # the stamping page's rings (vs Python),
 node web/sealer/nostrsign.test.js       # NIP-44 encryption and the checks on what a Nostr signer returns
 node web/sealer/publish.test.js         # public records, Blossom uploads, the photo-location check
 node web/sealer/name.test.js            # the signer's name: reading the profile, asking the domain, publishing it
+node web/scanner/pagecheck.test.js      # the pages, picture and attached files a stamped file shows, against the signed file
+node web/scanner/notary.test.js         # registered seals (the notary's ring) and notarized documents
 cd tests && python make_frames.py && node decode_frames.js          # 220 camera-damaged frames
 cd tests && python make_screens.py && node decode_frames.js photo screens   # 60 phone screenshots
 cd tests && python make_nested.py && node decode_frames.js photo nested     # 150 seals inside seals
