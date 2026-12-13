@@ -74,5 +74,66 @@ const draw900 = async (d, p) => { const font = await d.embedFont(L.StandardFonts
   assert.strictEqual(C.drawing(C.tokens(Buffer.from("q BT /F1 12 Tf (PAID) Tj ET Q"))), null); n++;
   assert.strictEqual(C.drawing(C.tokens(Buffer.from("q 1 0 0 1 0 0 cm /Im1 Do"))), null); n++;
 
+  // ---- release 0.7.12: a picture ----
+  // a PNG's pixels (8-bit RGB or RGBA, not interlaced), for the test; the scanner asks the browser
+  const zlib = require("zlib");
+  const pngPixels = b => {
+    let i = 8, w, h, ct, idat = [];
+    while (i < b.length) { const len = b.readUInt32BE(i), t = b.toString("latin1", i + 4, i + 8), d = b.subarray(i + 8, i + 8 + len);
+      if (t === "IHDR") { w = d.readUInt32BE(0); h = d.readUInt32BE(4); ct = d[9]; } if (t === "IDAT") idat.push(d); if (t === "IEND") break; i += 12 + len; }
+    const ch = ct === 6 ? 4 : 3, raw = zlib.inflateSync(Buffer.concat(idat)), st = w * ch, out = new Uint8ClampedArray(w * h * 4), cur = new Uint8Array(st), prev = new Uint8Array(st);
+    for (let y = 0; y < h; y++) {
+      const f = raw[y * (st + 1)], line = raw.subarray(y * (st + 1) + 1, (y + 1) * (st + 1));
+      for (let x = 0; x < st; x++) {
+        const a = x >= ch ? cur[x - ch] : 0, up = prev[x], c = x >= ch ? prev[x - ch] : 0;
+        const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c);
+        cur[x] = (line[x] + [0, a, up, (a + up) >> 1, pa <= pb && pa <= pc ? a : pb <= pc ? up : c][f]) & 255;
+      }
+      for (let x = 0; x < w; x++) { const o = (y * w + x) * 4; out[o] = cur[x * ch]; out[o + 1] = cur[x * ch + 1]; out[o + 2] = cur[x * ch + 2]; out[o + 3] = ch === 4 ? cur[x * ch + 3] : 255; }
+      prev.set(cur);
+    }
+    return { w, h, rgba: out };
+  };
+  const opts = { decodePicture: async b => pngPixels(Buffer.from(b)) };
+  const pic = async (stamped, signed, status, note) => {
+    const r = await C.check(stamped, signed, L, null, opts);
+    assert.strictEqual(r.status, status, note + ": " + r.text); n++; return r;
+  };
+  const jpg = F("picture.jpg"), png = F("picture.png"), jcover = F("picture_cover.pdf"), pcover = F("picture_png_cover.pdf");
+  await pic(jcover, jpg, "match", "a JPEG picture on page 2, as stamped");
+  await pic(pcover, png, "match", "a PNG picture on page 2, as stamped");
+  await pic(jcover, png, "differ", "page 2 against another picture");
+  await pic(await changed(jcover, (d, p) => draw900(d, p[1])), jpg, "differ", "words drawn over the picture");
+  await pic(await changed(jcover, (d, p) => p[1].node.set(N("Rotate"), L.PDFNumber.of(180))), jpg, "differ", "the picture page turned");
+  await pic(await changed(jcover, d => d.catalog.Pages().set(N("Rotate"), L.PDFNumber.of(90))), jpg, "differ", "every page turned, from the page tree");
+  await pic(await changed(jcover, (d, p) => { const a = d.context.register(d.context.obj({ Type: "Annot", Subtype: "Stamp", Rect: [100, 300, 400, 400], Name: "Approved" }));
+    p[1].node.set(N("Annots"), d.context.obj([a])); }), jpg, "differ", "a stamp note over the picture");
+  await pic(await changed(jcover, (d, p) => { const ctx = d.context, res = ctx.lookup(p[1].node.get(N("Resources"))), xo = ctx.lookup(res.get(N("XObject")));
+    for (const [k, v] of xo.entries()) { const im = ctx.lookup(v); if (im.dict.get(N("Filter")) && im.dict.get(N("Filter")).decodeText() === "DCTDecode") {
+      xo.set(k, ctx.register(ctx.stream(F("picture.jpg").subarray(0, F("picture.jpg").length - 2), { Type: "XObject", Subtype: "Image", Width: 800, Height: 600, BitsPerComponent: 8, ColorSpace: "DeviceRGB", Filter: "DCTDecode" }))); } } }),
+    jpg, "differ", "the JPEG on page 2 swapped for other bytes");
+  assert.strictEqual(C.jpegOrientation(jpg), 1); n++;
+
+  // the stamped picture against the signed picture: 8 x 8 blocks, outside the seal's corner
+  const W = 64, H = 48, flat = v => { const a = new Uint8ClampedArray(W * H * 4).fill(v); return a; };
+  const base = flat(200), noisy = flat(200); for (let i = 0; i < noisy.length; i += 4) noisy[i] = 200 + ((i / 4) % 5) - 2;
+  assert.strictEqual(C.pictureDiff(base, base, W, H, [], false).ok, true); n++;
+  assert.strictEqual(C.pictureDiff(base, noisy, W, H, [], false).ok, true); n++;                    // decoders' rounding
+  const marked = flat(200); for (let y = 10; y < 18; y++) for (let x = 10; x < 18; x++) { const o = (y * W + x) * 4; marked[o] = marked[o + 1] = marked[o + 2] = 20; }
+  assert.strictEqual(C.pictureDiff(base, marked, W, H, [], true).ok, false); n++;                   // a mark, even in a JPEG
+  assert.strictEqual(C.pictureDiff(base, marked, W, H, [{ cx: 14, cy: 14, r: 9 }], false).ok, true); n++;   // under the seal's corner
+  const faint = flat(200); for (let i = 0; i < faint.length; i += 4) faint[i] = faint[i + 1] = faint[i + 2] = 194;
+  assert.strictEqual(C.pictureDiff(base, faint, W, H, [], true).ok, true); n++;                     // in a JPEG, a change below its noise is not found
+  assert.strictEqual(C.pictureDiff(base, faint, W, H, [], false).ok, false); n++;                   // in a PNG it is
+
+  // the files a PDF viewer lists as attached
+  const names = async b => (await C.listAttached(L, b)).map(f => f.name);
+  assert.deepStrictEqual(await names(jcover), ["picture.jpg", "digihan-registration.json", "digihan-center.png"]); n++;
+  const decoy = await changed(jcover, async d => { await d.attach(Buffer.from("not the picture"), "picture.jpg", { mimeType: "image/jpeg" }); });
+  const listed = await C.listAttached(L, decoy);
+  assert.strictEqual(listed.filter(f => f.name === "picture.jpg").length, 2); n++;
+  assert.ok(listed.some(f => f.name === "picture.jpg" && Buffer.from(f.bytes).equals(jpg))); n++;
+  await pic(decoy, jpg, "match", "a file attached does not change the pages shown");
+
   console.log(`page check: ${n} checks passed`);
 })().catch(e => { console.error("FAILED:", e.message); process.exit(1); });

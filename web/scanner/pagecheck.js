@@ -12,6 +12,12 @@
 // Anything in the stamped PDF that can change what is shown and that the signed file does not have (scripts, an
 // action on opening, form fields, layers, a file list shown instead of the pages) is a difference too.
 //
+// Release 0.7.12: a picture. A stamped PDF of a picture shows it on page 2: the picture drawn there must be the signed
+// picture itself (a JPEG's exact bytes; a PNG's exact pixels), upright and whole, with nothing drawn over it. A
+// stamped picture (the picture with the seal in a corner) is compared with the signed picture outside the seal's
+// corner (pictureDiff; the scanner decodes the two pictures). attachedFiles lists the files a PDF viewer shows as
+// attached, so that a file that is not part of the stamp can be named.
+//
 // Needs pdf-lib (PDFLib), passed in. Runs in browsers and in Node.
 "use strict";
 
@@ -266,6 +272,177 @@ const DHC = (() => {
     return out;
   }
 
+  // ---- release 0.7.12: a picture ----
+  const isJpegB = b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+  const isPicture = b => { const t = td.decode(b.subarray(0, 16));
+    return isJpegB(b) || /^\x89PNG/.test(t) || /^GIF8/.test(t) || (/^RIFF/.test(t) && t.slice(8, 12) === "WEBP") || /^BM/.test(t)
+      || (t.slice(4, 8) === "ftyp" && /^(heic|heix|hevc|mif1|msf1|avif)/.test(t.slice(8, 12))); };
+  const isPngB = b => b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+  function jpegOrientation(b) {                         // the EXIF turn (1 to 8), as the stamping page reads it
+    try {
+      let i = 2;
+      while (i + 4 <= b.length && b[i] === 0xff) {
+        const m = b[i + 1];
+        if (m === 0xff) { i++; continue; }
+        if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { i += 2; continue; }
+        const len = ((b[i + 2] << 8) | b[i + 3]) + 2;
+        if (m === 0xda || len < 4 || i + len > b.length) break;
+        const p = i + 4, end = i + len;
+        if (m === 0xe1 && String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3]) === "Exif" && !b[p + 4] && !b[p + 5]) {
+          const t = p + 6, le = b[t] === 0x49 && b[t + 1] === 0x49;
+          if (!le && !(b[t] === 0x4d && b[t + 1] === 0x4d)) return 1;
+          const u16 = k => le ? b[k] | (b[k + 1] << 8) : (b[k] << 8) | b[k + 1];
+          const u32 = k => (le ? (b[k] | (b[k + 1] << 8) | (b[k + 2] << 16) | (b[k + 3] << 24)) : ((b[k] << 24) | (b[k + 1] << 16) | (b[k + 2] << 8) | b[k + 3])) >>> 0;
+          const ifd = t + u32(t + 4); if (ifd + 2 > end) return 1;
+          for (let e = 0, n = u16(ifd); e < n; e++) {
+            const q = ifd + 2 + 12 * e; if (q + 12 > end) break;
+            if (u16(q) === 0x0112) { const o = u16(q + 8); return o >= 1 && o <= 8 ? o : 1; }
+          }
+          return 1;
+        }
+        i += len;
+      }
+    } catch (e) {}
+    return 1;
+  }
+  // the turn the stamping page draws for EXIF orientation o (its PDF_TURN): the signs of a, b, c, d
+  const TURN = [null, [1, 0, 0, 1], [-1, 0, 0, 1], [-1, 0, 0, -1], [1, 0, 0, -1], [0, -1, -1, 0], [0, -1, 1, 0], [0, 1, 1, 0], [0, 1, -1, 0]];
+  const boxOf = m => { const xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]], ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]];
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]; };
+  // a PDF image's pixels, as RGBA (pdf-lib's own pictures: 8-bit RGB or grey, Flate, an SMask for transparency)
+  function pdfPixels(L, ctx, pic) {
+    const d = pic.dict, get = k => { const v = d.get(L.PDFName.of(k)); return v === undefined ? undefined : ctx.lookup(v); };
+    const w = get("Width").asNumber(), h = get("Height").asNumber(), cs = get("ColorSpace");
+    if ((get("BitsPerComponent") || { asNumber: () => 8 }).asNumber() !== 8 || get("DecodeParms") !== undefined) return null;
+    const colors = cs instanceof L.PDFName && cs.decodeText() === "DeviceGray" ? 1 : cs instanceof L.PDFName && cs.decodeText() === "DeviceRGB" ? 3 : 0;
+    if (!colors) return null;
+    const px = L.decodePDFRawStream(pic).decode(); if (px.length < w * h * colors) return null;
+    let alpha = null; const sm = get("SMask");
+    if (sm instanceof L.PDFStream) { const a = pdfPixels(L, ctx, sm); if (!a || a.w !== w || a.h !== h) return null; alpha = a.rgba; }
+    const rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) {
+      const o = i * colors; rgba[4 * i] = px[o]; rgba[4 * i + 1] = px[o + (colors > 1 ? 1 : 0)]; rgba[4 * i + 2] = px[o + (colors > 1 ? 2 : 0)];
+      rgba[4 * i + 3] = alpha ? alpha[4 * i] : 255;
+    }
+    return { w, h, rgba };
+  }
+  // the same pixels, within 2 levels (decoders round differently); a transparent pixel's colour does not show
+  function samePixels(a, b) {
+    if (!a || !b || a.w !== b.w || a.h !== b.h) return false;
+    for (let i = 0; i < a.rgba.length; i += 4) {
+      const al = a.rgba[i + 3], bl = b.rgba[i + 3];
+      if (Math.abs(al - bl) > 2) return false;
+      if (al === 0) continue;
+      const t = al === 255 ? 2 : 2 + Math.ceil(510 / al);
+      if (Math.abs(a.rgba[i] - b.rgba[i]) > t || Math.abs(a.rgba[i + 1] - b.rgba[i + 1]) > t || Math.abs(a.rgba[i + 2] - b.rgba[i + 2]) > t) return false;
+    }
+    return true;
+  }
+  // a stamped PDF of a picture (the stamping page): page 2 draws two pictures, the signed picture (upright, whole,
+  // its own proportions, inside the page) and the line of words under it, which must not cover any of it
+  async function picturePage(L, S, sp, signed, decode) {
+    const ctx = S.context, page = sp[1].node, n = s => L.PDFName.of(s);
+    // the page itself, as the stamping page makes it: not turned, not scaled, no notes or actions on it
+    const rot = cmpEntries(L, page, "Rotate"), uu = page.get(n("UserUnit"));
+    if (rot !== undefined && ctx.lookup(rot).asNumber() % 360 !== 0) return "page 2 is turned.";
+    if (uu !== undefined && ctx.lookup(uu).asNumber() !== 1) return "page 2 is scaled.";
+    const an = page.get(n("Annots")) !== undefined ? ctx.lookup(page.get(n("Annots"))) : undefined;   // pdf-lib leaves an empty list
+    if ((an !== undefined && !(an instanceof L.PDFArray && an.size() === 0)) || page.get(n("AA")) !== undefined) return "page 2 has notes or actions on it.";
+    const draws = drawing(tokens(join(contentsOf(L, ctx, page), true)));
+    if (!draws || draws.length !== 2) return "page 2 has more on it than the signed picture and its line of words.";
+    const res = ctx.lookup(cmpEntries(L, page, "Resources")), xo = res instanceof L.PDFDict ? ctx.lookup(res.get(n("XObject"))) : null;
+    if (!(xo instanceof L.PDFDict)) return "page 2 does not show the signed picture.";
+    const pics = draws.map(dr => { const v = xo.get(n(dr.name)), p = v === undefined ? null : ctx.lookup(v);
+      const st = p instanceof L.PDFStream ? ctx.lookup(p.dict.get(n("Subtype"))) : null;
+      return st instanceof L.PDFName && st.decodeText() === "Image" ? p : null; });
+    if (pics.some(p => !p)) return "page 2 draws something other than pictures.";
+    let want = null;
+    if (isJpegB(signed)) {
+      for (const p of pics) { const f = ctx.lookup(p.dict.get(n("Filter"))); if (f instanceof L.PDFName && f.decodeText() === "DCTDecode" && bytesEq(p.getContents(), signed)) want = p; }
+    } else {
+      const orig = decode ? await decode(signed) : null;
+      if (!orig) return null;                           // the signed picture could not be decoded here: not compared
+      for (const p of pics) { let px = null; try { px = pdfPixels(L, ctx, p); } catch (e) {} if (samePixels(px, orig)) want = p; }
+    }
+    if (!want) return "the picture on page 2 is not the signed picture.";
+    const k = pics.indexOf(want), m = draws[k].m, o = isJpegB(signed) ? jpegOrientation(signed) : 1, t = TURN[o];
+    const sg = x => Math.abs(x) < 1e-6 ? 0 : Math.sign(x);
+    if (m.slice(0, 4).some((v, i) => sg(v) !== t[i])) return "the picture on page 2 is turned or flipped.";
+    const pw = want.dict.get(n("Width")).asNumber(), ph = want.dict.get(n("Height")).asNumber();
+    if (Math.abs(Math.hypot(m[0], m[1]) / Math.hypot(m[2], m[3]) - pw / ph) > 0.01 * (pw / ph)) return "the picture on page 2 is stretched.";
+    const mbv = ctx.lookup(cmpEntries(L, page, "MediaBox")).asArray().map(x => ctx.lookup(x).asNumber());
+    const cb = cmpEntries(L, page, "CropBox"), cbv = cb ? ctx.lookup(cb).asArray().map(x => ctx.lookup(x).asNumber()) : mbv;
+    const vis = [Math.max(mbv[0], cbv[0]), Math.max(mbv[1], cbv[1]), Math.min(mbv[2], cbv[2]), Math.min(mbv[3], cbv[3])], bx = boxOf(m);
+    if (bx[0] < vis[0] - 1 || bx[1] < vis[1] - 1 || bx[2] > vis[2] + 1 || bx[3] > vis[3] + 1) return "the picture on page 2 is cut off.";
+    const lb = boxOf(draws[1 - k].m);
+    if (Math.min(bx[2], lb[2]) - Math.max(bx[0], lb[0]) > 1 && Math.min(bx[3], lb[3]) - Math.max(bx[1], lb[1]) > 1) return "something is drawn over the picture on page 2.";
+    if (k !== 0) return "something is drawn over the picture on page 2.";      // the picture is drawn first, the words after
+    return true;
+  }
+  const cmpEntries = (L, page, k) => { const v = page.get(L.PDFName.of(k)); return v !== undefined ? v : page.getInheritableAttribute(L.PDFName.of(k)); };
+
+  // A stamped picture against the signed picture, both upright, the same size, on white, as RGBA. masks: the seal's
+  // corner, which the stamp covers ([{cx, cy, r}] circles and [{x0, y0, x1, y1}] boxes). Compared in 8 x 8 blocks: the
+  // mean difference of a block's red, green and blue. A PNG is lossless, so only decoders' rounding is allowed; a JPEG is
+  // compressed again when it is stamped, so its noise is allowed, and a change smaller than that noise is not found.
+  const LOSSLESS_LIMIT = 3, LOSSY_LIMIT = 9;
+  function pictureDiff(a, b, w, h, masks, lossy) {
+    const B = 8, circles = masks.filter(m => m.r !== undefined), boxes = masks.filter(m => m.r === undefined);
+    const masked = (x, y) => circles.some(m => (x - m.cx) * (x - m.cx) + (y - m.cy) * (y - m.cy) <= m.r * m.r)
+      || boxes.some(m => x >= m.x0 && x <= m.x1 && y >= m.y0 && y <= m.y1);
+    let worst = 0, at = null, blocks = 0, px = 0;
+    for (let by = 0; by < h; by += B) for (let bx = 0; bx < w; bx += B) {
+      let s = 0, k = 0;
+      for (let y = by; y < Math.min(h, by + B); y++) for (let x = bx; x < Math.min(w, bx + B); x++) {
+        if (masked(x, y)) continue;
+        const i = (y * w + x) * 4; s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); k++;
+      }
+      if (k < 16) continue;                               // a block mostly under the seal is not judged
+      blocks++; px += k;
+      const mean = s / (3 * k); if (mean > worst) { worst = mean; at = [bx, by]; }
+    }
+    const limit = lossy ? LOSSY_LIMIT : LOSSLESS_LIMIT;
+    return { ok: worst <= limit, worst: Math.round(worst * 10) / 10, limit, at, blocks, share: px / (w * h) };
+  }
+
+  // the files a PDF viewer lists as attached: the EmbeddedFiles name tree, and files associated with the document
+  // or its first page (/AF); each file's every stream (/F, /UF and the rest), so a second copy under another key shows
+  function attachedFiles(L, doc) {
+    const ctx = doc.context, n = s => L.PDFName.of(s), out = [], seen = new Set(), specs = new Set();
+    const spec = (fs, fallback) => {
+      const key = fs instanceof L.PDFRef ? fs.tag : fs;
+      if (specs.has(key)) return;                         // the same file, listed in the name tree and as an associated file
+      specs.add(key);
+      fs = ctx.lookup(fs);
+      if (!(fs instanceof L.PDFDict)) { out.push({ name: fallback || "(unnamed)", bytes: null }); return; }
+      let name = fallback || "(unnamed)";
+      for (const k of ["UF", "F"]) { const v = ctx.lookup(fs.get(n(k))); if (v && v.decodeText) { name = v.decodeText(); break; } }
+      const ef = ctx.lookup(fs.get(n("EF")));
+      if (!(ef instanceof L.PDFDict)) { out.push({ name, bytes: null }); return; }
+      const got = [];
+      for (const [, v] of ef.entries()) {
+        const st = ctx.lookup(v); let bytes = null;
+        if (st instanceof L.PDFStream) try { bytes = L.decodePDFRawStream(st).decode(); } catch (e) {}
+        if (!got.some(g => g && bytes && bytesEq(g, bytes))) { got.push(bytes); out.push({ name, bytes }); }
+      }
+    };
+    const walk = (node, depth) => {
+      node = ctx.lookup(node);
+      if (!(node instanceof L.PDFDict) || depth > 32 || seen.has(node)) return; seen.add(node);
+      const arr = ctx.lookup(node.get(n("Names")));
+      if (arr instanceof L.PDFArray) for (let i = 0; i + 1 < arr.size(); i += 2) {
+        const key = ctx.lookup(arr.get(i)); spec(arr.get(i + 1), key && key.decodeText ? key.decodeText() : null);
+      }
+      const kids = ctx.lookup(node.get(n("Kids")));
+      if (kids instanceof L.PDFArray) for (const k of kids.asArray()) walk(k, depth + 1);
+    };
+    const names = ctx.lookup(doc.catalog.get(n("Names")));
+    if (names instanceof L.PDFDict) walk(names.get(n("EmbeddedFiles")), 0);
+    const af = (d) => { const a = d ? ctx.lookup(d.get(n("AF"))) : null; if (a instanceof L.PDFArray) for (const f of a.asArray()) spec(f, null); };
+    af(doc.catalog); const p1 = pagesOf(L, doc)[0]; if (p1) af(p1.node);
+    return out;
+  }
+
   function pagesOf(L, doc) {                            // the page tree, read as it is: no page is changed by reading it
     const out = [];
     doc.catalog.Pages().traverse((node, ref) => { if (node instanceof L.PDFPageLeaf) out.push({ node, ref }); });
@@ -282,15 +459,15 @@ const DHC = (() => {
   }
   // what in the stamped PDF can change what is shown and is not the signed file's own
   function risky(L, S, O, cover, cmp) {
-    const out = [], sc = S.catalog, oc = O.catalog;
-    const own = (k, sv) => !cover && oc.get(L.PDFName.of(k)) !== undefined && cmp.eq(oc.get(L.PDFName.of(k)), sv);
+    const out = [], sc = S.catalog, oc = O ? O.catalog : null;
+    const own = (k, sv) => !cover && oc && oc.get(L.PDFName.of(k)) !== undefined && cmp.eq(oc.get(L.PDFName.of(k)), sv);
     for (const k of Object.keys(RISKY)) {
       const sv = sc.get(L.PDFName.of(k));
       if (sv !== undefined && !own(k, sv)) out.push(RISKY[k]);
     }
     const js = d => { const n = d.get(L.PDFName.of("Names")); const t = n !== undefined ? d.context.lookup(n) : null;
       return t instanceof L.PDFDict ? t.get(L.PDFName.of("JavaScript")) : undefined; };
-    const sj = js(sc), oj = js(oc);
+    const sj = js(sc), oj = oc ? js(oc) : undefined;
     if (sj !== undefined && (cover || oj === undefined || !cmp.eq(oj, sj))) out.push("scripts");
     return out;
   }
@@ -316,14 +493,14 @@ const DHC = (() => {
   // stamped: the stamped PDF's bytes; signed: the signed file's bytes (the attached file that matched the signature).
   // sealImage(stream): async, true if this picture (a pdf-lib image stream) is the seal; used for the seal on the page.
   // Returns { status: "match" | "differ" | "none", text, notes: [] }.
-  async function check(stamped, signed, L, sealImage) {
-    const r = await compare(stamped, signed, L, sealImage);
+  async function check(stamped, signed, L, sealImage, opts = {}) {
+    const r = await compare(stamped, signed, L, sealImage, opts);
     const how = r.status === "match" ? rewritten(stamped) : null;
     if (how) return { status: "none", text: "Not confirmed: this PDF was changed after it was made (it has " + how + "), so a PDF viewer may show "
       + "other pages than the ones compared here. Read the signed file itself.", notes: r.notes };
     return r;
   }
-  async function compare(stamped, signed, L, sealImage) {
+  async function compare(stamped, signed, L, sealImage, opts) {
     const none = text => ({ status: "none", text, notes: [] });
     if (!L) return none("Not checked: the PDF reader could not be loaded. Read the signed file, not the pages in this PDF.");
     let S, O;
@@ -332,6 +509,20 @@ const DHC = (() => {
     const inf = info(L, S), sp = pagesOf(L, S);
     const cover = /cover sheet/.test(inf.DigiHanFormat || "") || inf.DigiHanSealedFile !== undefined;
     const box = (inf.DigiHanSealBox || "").split(",").map(Number);
+    if (!isPdf(signed) && cover && (isJpegB(signed) || isPngB(signed) || (opts.decodePicture && isPicture(signed)))) {   // release 0.7.12: a picture
+      const bad = risky(L, S, null, true, comparer(L, S.context, S.context));
+      if (sp.length >= 1 && coverRisky(L, S, sp[0].node)) bad.push("actions on its first page");
+      const differ = text => ({ status: "differ", text: "No match: " + text + " Read the signed file, not the pages in this PDF.", notes: [] });
+      if (bad.length) return differ("this PDF has " + bad.join(", ") + ", which the signed file does not have. They can change what is shown.");
+      if (sp.length === 1) return none("Not compared: this PDF shows only the stamp's own page. Read the signed file itself.");
+      if (sp.length !== 2) return differ("this PDF shows " + (sp.length - 1) + " pages after its first page; a picture is shown on one.");
+      let r;
+      try { r = await picturePage(L, S, sp, signed, opts.decodePicture); } catch (e) { r = null; }
+      if (r === true) return { status: "match", text: "Match: page 2 shows the signed picture, unchanged, upright and whole. Page 1 is the stamp's own page: "
+        + "its words are not part of the signature.", notes: [] };
+      if (r === null) return none("Not compared: the signed picture could not be read here. Read the signed file itself.");
+      return differ(r);
+    }
     if (!isPdf(signed)) {
       if (cover && sp.length > 1) return none("Not compared: the signed file is not a PDF. " + (sp.length === 2 ? "Page 2 shows" : "Pages 2 to " + sp.length + " show")
         + " it redrawn for reading. Read the signed file itself.");
@@ -378,6 +569,10 @@ const DHC = (() => {
     }
   }
 
-  return { check, tokens, drawing, comparer, rewritten, payloads };
+  async function listAttached(L, bytes) {               // attachedFiles, from a PDF's bytes
+    const doc = await L.PDFDocument.load(bytes, { updateMetadata: false, ignoreEncryption: true });
+    return attachedFiles(L, doc);
+  }
+  return { check, tokens, drawing, comparer, rewritten, payloads, pictureDiff, attachedFiles, listAttached, jpegOrientation, LOSSLESS_LIMIT, LOSSY_LIMIT };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = DHC;

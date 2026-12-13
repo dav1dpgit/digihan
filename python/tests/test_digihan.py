@@ -346,3 +346,42 @@ def test_verify_pdf_reports_changed_pages():
     good, bad = run("invoice_cover.pdf"), run("invoice_cover_edited.pdf")
     assert good.returncode == 0 and "PAGES: Match" in good.stdout, good.stdout + good.stderr
     assert bad.returncode == 2 and "THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE" in bad.stdout, bad.stdout + bad.stderr
+
+
+# ---- release 0.7.12: a picture, and the files a stamped PDF carries ----
+def test_pagecheck_picture_page():
+    import io, pagecheck
+    from pypdf import PdfReader, PdfWriter
+    from reportlab.pdfgen import canvas
+    jpg, png = _fix("picture.jpg"), _fix("picture.png")
+    assert pagecheck.check(_fix("picture_cover.pdf"), jpg)["status"] == "match"
+    assert pagecheck.check(_fix("picture_png_cover.pdf"), png)["status"] == "match"
+    assert pagecheck.check(_fix("picture_cover.pdf"), png)["status"] == "differ"
+    w = PdfWriter(clone_from=io.BytesIO(_fix("picture_cover.pdf"))); pg = w.pages[1]; mb = pg.mediabox
+    b = io.BytesIO(); c = canvas.Canvas(b, pagesize=(float(mb.width), float(mb.height))); c.drawString(200, 400, "PAID"); c.save()
+    pg.merge_page(PdfReader(io.BytesIO(b.getvalue())).pages[0]); out = io.BytesIO(); w.write(out)
+    assert pagecheck.check(out.getvalue(), jpg)["status"] == "differ"
+    from pypdf.generic import NameObject, NumberObject
+    w = PdfWriter(clone_from=io.BytesIO(_fix("picture_cover.pdf"))); w.pages[1][NameObject("/Rotate")] = NumberObject(180); out = io.BytesIO(); w.write(out)
+    assert pagecheck.check(out.getvalue(), jpg)["status"] == "differ"
+    assert pagecheck.jpeg_orientation(jpg) == 1
+
+
+def test_verify_pdf_attached_files(tmp_path):
+    import re, subprocess, ots
+    from pypdf import PdfWriter
+    src = os.path.join(FIX, "picture_cover.pdf")
+    payload = bytes.fromhex(re.search(rb"/DigiHanPayload\s*\(([0-9a-f]{156})\)", _fix("picture_cover.pdf")).group(1).decode())
+    def made(name, files):
+        w = PdfWriter(clone_from=src)
+        for n, b in files:
+            w.add_attachment(n, b)
+        p = tmp_path / name; w.write(str(p)); return str(p)
+    proof = ots.Proof(ots.payload_digest(payload)); proof.timestamp.atts.append(("pending", "https://alice.btc.calendar.opentimestamps.org"))
+    run = lambda f: subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "verify_pdf.py"), f], capture_output=True, text=True)
+    good = run(made("ots.pdf", [("seal.ots", proof.to_bytes())]))
+    assert good.returncode == 0 and "the time proof" in good.stdout and "only the stamp's files" in good.stdout, good.stdout + good.stderr
+    extra = run(made("extra.pdf", [("notes.txt", b"hello")]))
+    assert extra.returncode == 0 and "not part of the stamp: notes.txt" in extra.stdout, extra.stdout
+    decoy = run(made("decoy.pdf", [("picture.jpg", b"not the picture")]))
+    assert decoy.returncode == 2 and "ANOTHER FILE NAMED picture.jpg" in decoy.stdout, decoy.stdout + decoy.stderr

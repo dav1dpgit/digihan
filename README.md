@@ -137,7 +137,9 @@ Only the file attached inside a stamped PDF or stamped picture is signed; the pa
 picture a stamped picture shows, are a copy for reading, and could be changed without touching the seal or the
 attached file. So the scanner has "Open the signed file", which opens the exact bytes the signature matched, and it
 compares the pages a stamped PDF shows with the signed file's pages: "The pages in this PDF are NOT the signed file"
-if they differ (release 0.7.11; `web/scanner/pagecheck.js`, and `python/pagecheck.py` in `verify_pdf.py`).
+if they differ (release 0.7.11; `web/scanner/pagecheck.js`, and `python/pagecheck.py` in `verify_pdf.py`). From
+release 0.7.12 it also compares a stamped picture with the signed picture outside the seal's corner, checks the
+picture a stamped PDF shows on page 2, and names any attached file that is not part of the stamp.
 
 ## Stamp and check PDFs (Python 3.10+)
 

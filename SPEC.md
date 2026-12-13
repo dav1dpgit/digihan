@@ -229,6 +229,20 @@ the signed file's pages, saying plainly when they differ or were not compared. T
   object), so a match cannot be confirmed.
 * A verifier SHOULD read every set of seal data the file holds outside attached files, and refuse a file that
   holds more than one.
+* A stamped PDF of a picture (release 0.7.12): page 2 draws two pictures and nothing else: the signed picture
+  itself (a JPEG's exact bytes; a PNG's pixels, within 2 levels), turned as its EXIF orientation says and no other
+  way, in its own proportions, wholly inside the page, drawn first; and a line of words that covers none of it. Page 2
+  is not turned (`/Rotate`), not scaled (`/UserUnit`) and carries no annotations or actions.
+* A stamped picture (release 0.7.12): the picture shown is the signed picture, upright and drawn as the stamping page
+  draws it (smaller past 16 million pixels), the same size, outside the seal's corner: the white disc, 1.2 times the
+  seal across, and the website's label under it, at most 0.2 times the seal tall. The verifier finds the corner by
+  reading the seal from the picture shown, and that seal must be this seal. Compared on white in 8 x 8 blocks, the
+  mean difference of red, green and blue: at most 3 for a PNG; at most 9 for a JPEG, or for a picture drawn smaller.
+* Attached files (release 0.7.12): a verifier SHOULD name every file a PDF viewer would list as attached (the
+  `/EmbeddedFiles` name tree, `/AF` of the document and its first page, every stream of each file) that is not the
+  stamp's own: the signed file, events signed by the seal's public key (registration, stamp record), the artwork
+  whose hash a registration gives, an OpenTimestamps proof over the seal's data, and files the signed PDF itself
+  carries. Another file under the signed file's name SHOULD be treated as a difference.
 
 ## 9. Documents (tier 1, byte-exact)
 

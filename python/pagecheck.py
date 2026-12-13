@@ -12,6 +12,10 @@ Two layouts:
 Anything that can change what is shown and that the signed file does not have (scripts, an action on opening, form
 fields, layers, a file list shown instead of the pages) is a difference too.
 
+Release 0.7.12: a picture. A stamped PDF of a picture (the stamping page) shows it on page 2: the picture drawn there
+must be the signed picture itself (a JPEG's exact bytes; a PNG's exact pixels), upright and whole, with nothing drawn
+over it. attached_files() lists the files a PDF viewer shows as attached.
+
 The same rules as web/scanner/pagecheck.js. check() returns {"status": "match" | "differ" | "none", "text", "notes"}.
 """
 import io, math, re
@@ -324,7 +328,7 @@ def page_eq(sp, op, seal, cmp):
 
 
 def _risky(S, O, cover, cmp):
-    out, sc, oc = [], S.trailer["/Root"].get_object(), O.trailer["/Root"].get_object()
+    out, sc, oc = [], S.trailer["/Root"].get_object(), (O.trailer["/Root"].get_object() if O is not None else DictionaryObject())
     for k, words in RISKY.items():
         sv = sc.get(k)
         if sv is not None and not (not cover and oc.get(k) is not None and cmp.eq(oc.get(k), sv)):
@@ -383,6 +387,227 @@ def rewritten(b):
             pos = max(pos, end)
 
 
+# ---- release 0.7.12: a picture ----
+def _is_jpeg(b):
+    return b[:3] == b"\xff\xd8\xff"
+
+
+def _is_png(b):
+    return b[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def jpeg_orientation(b):
+    """The EXIF turn (1 to 8), as the stamping page reads it."""
+    try:
+        i = 2
+        while i + 4 <= len(b) and b[i] == 0xff:
+            m = b[i + 1]
+            if m == 0xff:
+                i += 1
+                continue
+            if m == 0x01 or 0xd0 <= m <= 0xd8:
+                i += 2
+                continue
+            ln = ((b[i + 2] << 8) | b[i + 3]) + 2
+            if m == 0xda or ln < 4 or i + ln > len(b):
+                break
+            p, end = i + 4, i + ln
+            if m == 0xe1 and b[p:p + 4] == b"Exif" and not b[p + 4] and not b[p + 5]:
+                t = p + 6
+                le = b[t:t + 2] == b"II"
+                if not le and b[t:t + 2] != b"MM":
+                    return 1
+                u16 = (lambda k: b[k] | (b[k + 1] << 8)) if le else (lambda k: (b[k] << 8) | b[k + 1])
+                u32 = (lambda k: int.from_bytes(b[k:k + 4], "little")) if le else (lambda k: int.from_bytes(b[k:k + 4], "big"))
+                ifd = t + u32(t + 4)
+                if ifd + 2 > end:
+                    return 1
+                for e in range(u16(ifd)):
+                    q = ifd + 2 + 12 * e
+                    if q + 12 > end:
+                        break
+                    if u16(q) == 0x0112:
+                        o = u16(q + 8)
+                        return o if 1 <= o <= 8 else 1
+                return 1
+            i += ln
+    except Exception:
+        pass
+    return 1
+
+
+TURN = [None, [1, 0, 0, 1], [-1, 0, 0, 1], [-1, 0, 0, -1], [1, 0, 0, -1], [0, -1, -1, 0], [0, -1, 1, 0], [0, 1, 1, 0], [0, 1, -1, 0]]
+
+
+def _box(m):
+    xs = [m[4], m[4] + m[0], m[4] + m[2], m[4] + m[0] + m[2]]
+    ys = [m[5], m[5] + m[1], m[5] + m[3], m[5] + m[1] + m[3]]
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
+def _pdf_pixels(pic):
+    """A PDF image's pixels as RGBA bytes (pdf-lib's own pictures: 8-bit RGB or grey, Flate, an SMask)."""
+    w, h = int(pic["/Width"]), int(pic["/Height"])
+    if int(pic.get("/BitsPerComponent", 8)) != 8 or pic.get("/DecodeParms") is not None:
+        return None
+    colors = {"/DeviceGray": 1, "/DeviceRGB": 3}.get(pic.get("/ColorSpace"))
+    if not colors:
+        return None
+    px = pic.get_data()
+    if len(px) < w * h * colors:
+        return None
+    from PIL import Image
+    im = Image.frombytes("L" if colors == 1 else "RGB", (w, h), px[:w * h * colors]).convert("RGBA")
+    sm = _resolve(pic.get("/SMask"))
+    if sm is not None:
+        a = _pdf_pixels(sm)
+        if a is None or a.size != (w, h):
+            return None
+        im.putalpha(a.getchannel("R"))
+    return im
+
+
+def _same_pixels(a, b):
+    if a is None or b is None or a.size != b.size:
+        return False
+    import numpy as np
+    x, y = np.asarray(a.convert("RGBA"), dtype=np.int16), np.asarray(b.convert("RGBA"), dtype=np.int16)
+    if np.abs(x[..., 3] - y[..., 3]).max() > 2:
+        return False
+    al = x[..., 3]
+    tol = np.where(al == 255, 2, 2 + np.ceil(510 / np.maximum(al, 1)))
+    d = np.abs(x[..., :3] - y[..., :3]).max(axis=2)
+    return bool(((d <= tol) | (al == 0)).all())
+
+
+def _picture_page(sp, signed):
+    """A stamped PDF of a picture: page 2 draws the signed picture (upright, whole, its own proportions, inside the
+    page) and its line of words, which must not cover it. True, None (not compared) or the difference, in words."""
+    page = sp[1]
+    pe0 = page_entries(page)
+    if pe0.get("/Rotate") is not None and int(_resolve(pe0["/Rotate"])) % 360 != 0:
+        return "page 2 is turned."
+    if page.get("/UserUnit") is not None and float(_resolve(page["/UserUnit"])) != 1:
+        return "page 2 is scaled."
+    an = _resolve(page.get("/Annots"))      # pdf-lib leaves an empty list
+    if (an is not None and not (isinstance(an, ArrayObject) and len(an) == 0)) or page.get("/AA") is not None:
+        return "page 2 has notes or actions on it."
+    draws = drawing(tokens(_join(contents_of(page), True)))
+    if not draws or len(draws) != 2:
+        return "page 2 has more on it than the signed picture and its line of words."
+    res = _resolve(page_entries(page).get("/Resources"))
+    xo = _resolve(res.get("/XObject")) if isinstance(res, DictionaryObject) else None
+    if not isinstance(xo, DictionaryObject):
+        return "page 2 does not show the signed picture."
+    pics = [_is_image(xo.get("/" + name)) if xo.get("/" + name) is not None else None for name, _ in draws]
+    if any(p is None for p in pics):
+        return "page 2 draws something other than pictures."
+    want = None
+    if _is_jpeg(signed):
+        for p in pics:
+            if p.get("/Filter") == "/DCTDecode" and getattr(p, "_data", None) == signed:
+                want = p
+    else:
+        try:
+            from PIL import Image
+            orig = Image.open(io.BytesIO(signed)).convert("RGBA")
+        except Exception:
+            return None
+        for p in pics:
+            try:
+                if _same_pixels(_pdf_pixels(p), orig):
+                    want = p
+            except Exception:
+                pass
+    if want is None:
+        return "the picture on page 2 is not the signed picture."
+    k = pics.index(want)
+    m, t = draws[k][1], TURN[jpeg_orientation(signed) if _is_jpeg(signed) else 1]
+    sg = lambda v: 0 if abs(v) < 1e-6 else (1 if v > 0 else -1)
+    if any(sg(v) != t[i] for i, v in enumerate(m[:4])):
+        return "the picture on page 2 is turned or flipped."
+    pw, ph = int(want["/Width"]), int(want["/Height"])
+    if abs(math.hypot(m[0], m[1]) / math.hypot(m[2], m[3]) - pw / ph) > 0.01 * (pw / ph):
+        return "the picture on page 2 is stretched."
+    pe = page_entries(page)
+    mb = [float(_resolve(x)) for x in _resolve(pe["/MediaBox"])]
+    cb = [float(_resolve(x)) for x in _resolve(pe["/CropBox"])] if pe.get("/CropBox") is not None else mb
+    vis = [max(mb[0], cb[0]), max(mb[1], cb[1]), min(mb[2], cb[2]), min(mb[3], cb[3])]
+    bx = _box(m)
+    if bx[0] < vis[0] - 1 or bx[1] < vis[1] - 1 or bx[2] > vis[2] + 1 or bx[3] > vis[3] + 1:
+        return "the picture on page 2 is cut off."
+    lb = _box(draws[1 - k][1])
+    if min(bx[2], lb[2]) - max(bx[0], lb[0]) > 1 and min(bx[3], lb[3]) - max(bx[1], lb[1]) > 1:
+        return "something is drawn over the picture on page 2."
+    if k != 0:
+        return "something is drawn over the picture on page 2."
+    return True
+
+
+def attached_files(R):
+    """The files a PDF viewer lists as attached: the EmbeddedFiles name tree, and files associated with the document
+    or its first page (/AF); each file's every stream. [(name, bytes or None)]"""
+    out, seen, specs = [], set(), set()
+
+    def spec(fs, fallback):
+        key = ("ref", fs.idnum, fs.generation) if isinstance(fs, IndirectObject) else ("obj", id(fs))
+        if key in specs:                    # the same file, listed in the name tree and as an associated file
+            return
+        specs.add(key)
+        fs = _resolve(fs)
+        if not isinstance(fs, DictionaryObject):
+            out.append((fallback or "(unnamed)", None))
+            return
+        name = fallback or "(unnamed)"
+        for k in ("/UF", "/F"):
+            v = _resolve(fs.get(k))
+            if v is not None and _str_bytes(v) is not None:
+                name = str(v)
+                break
+        ef = _resolve(fs.get("/EF"))
+        if not isinstance(ef, DictionaryObject):
+            out.append((name, None))
+            return
+        got = []
+        for _, v in ef.items():
+            st = _resolve(v)
+            data = None
+            if isinstance(st, StreamObject):
+                try:
+                    data = st.get_data()
+                except Exception:
+                    data = None
+            if not any(g is not None and g == data for g in got):
+                got.append(data)
+                out.append((name, data))
+
+    def walk(node, depth):
+        node = _resolve(node)
+        if not isinstance(node, DictionaryObject) or depth > 32 or id(node) in seen:
+            return
+        seen.add(id(node))
+        arr = _resolve(node.get("/Names"))
+        if isinstance(arr, ArrayObject):
+            for i in range(0, len(arr) - 1, 2):
+                key = _resolve(arr[i])
+                spec(arr[i + 1], str(key) if _str_bytes(key) is not None else None)
+        kids = _resolve(node.get("/Kids"))
+        if isinstance(kids, ArrayObject):
+            for kd in kids:
+                walk(kd, depth + 1)
+
+    root = R.trailer["/Root"].get_object()
+    names = _resolve(root.get("/Names"))
+    if isinstance(names, DictionaryObject):
+        walk(names.get("/EmbeddedFiles"), 0)
+    for d in (root, R.pages[0] if len(R.pages) else None):
+        af = _resolve(d.get("/AF")) if d is not None else None
+        if isinstance(af, ArrayObject):
+            for f in af:
+                spec(f, None)
+    return out
+
+
 def _info(S):
     try:
         d = S.trailer.get("/Info")
@@ -416,6 +641,28 @@ def _compare(stamped, signed, seal_image):
         box = [float(x) for x in inf.get("DigiHanSealBox", "").split(",")]
     except ValueError:
         box = []
+    if b"%PDF-" not in signed[:1024] and cover and (_is_jpeg(signed) or _is_png(signed)):     # release 0.7.12: a picture
+        cmp0 = Comparer()
+        bad = _risky(S, None, True, cmp0)
+        if sp and _cover_risky(sp[0]):
+            bad.append("actions on its first page")
+        dif = lambda text: {"status": "differ", "text": "No match: " + text + " Read the signed file, not the pages in this PDF.", "notes": []}
+        if bad:
+            return dif("this PDF has " + ", ".join(bad) + ", which the signed file does not have. They can change what is shown.")
+        if len(sp) == 1:
+            return none("Not compared: this PDF shows only the stamp's own page. Read the signed file itself.")
+        if len(sp) != 2:
+            return dif(f"this PDF shows {len(sp) - 1} pages after its first page; a picture is shown on one.")
+        try:
+            r = _picture_page(sp, signed)
+        except Exception:
+            r = None
+        if r is True:
+            return {"status": "match", "text": "Match: page 2 shows the signed picture, unchanged, upright and whole. Page 1 is the stamp's own page: "
+                    "its words are not part of the signature.", "notes": []}
+        if r is None:
+            return none("Not compared: the signed picture could not be read here. Read the signed file itself.")
+        return dif(r)
     if b"%PDF-" not in signed[:1024]:
         if cover and len(sp) > 1:
             return none("Not compared: the signed file is not a PDF. " + ("Page 2 shows" if len(sp) == 2 else f"Pages 2 to {len(sp)} show")

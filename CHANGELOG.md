@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.7.12 (2026-12-13): a picture, and the files a stamped PDF carries
+
+* Scanner v36: a stamped picture (the picture with the seal in a corner) is compared with the signed picture inside
+  it. The seal is read from the picture shown, which says where its corner is (the white disc, and the website's
+  label under it); outside that corner the two must match, compared in 8 x 8 blocks. A PNG is lossless, so only
+  decoders' rounding is allowed; a stamped JPEG is compressed again when it is stamped, so its noise is allowed (a
+  change fainter than that noise is not found), and so is redrawing, for a picture over 16 million pixels that the
+  stamping page drew smaller. If they differ: "The picture in this file is NOT the signed picture". A word added to a
+  photo, a changed amount on a photographed receipt, and a patch 12 levels darker were found; JPEG noise on genuine
+  stamps was at most 3.6 against a limit of 9.
+* Scanner v36 and `verify_pdf.py`: a stamped PDF of a picture shows it on page 2; that picture must be the signed
+  picture itself (a JPEG's exact bytes; a PNG's exact pixels), upright and whole, in its own proportions, with
+  nothing drawn over it, and page 2 not turned, scaled or carrying notes.
+* Scanner v36 and `verify_pdf.py`: the files a stamped PDF carries, which a PDF viewer lists, are named. The stamp's
+  own: the signed file, the signer's registration record and the stamp record (signed by this seal's public key),
+  the seal's artwork (its hash is in the registration), the time proof (over this seal's data), and for the seal on
+  the page, files the signed PDF itself carries. Anything else is named in amber. Another file under the signed
+  file's name is red ("This PDF carries a second file named ... that is NOT the signed file"; `verify_pdf.py` exit
+  code 2), since a PDF viewer may open that one.
+* `verify_pdf.py`: with more than one file under the signed file's name, the one the signature covers is used.
+* SPEC.md section 8: pictures and attached files. Tests: 19 more in `web/scanner/pagecheck.test.js`, two Python
+  tests, picture fixtures in `tests/pagecheck`. Offline copy v25.
+
 ## v0.7.11 (2026-12-12): the pages shown, against the signed file
 
 Only the file attached inside a stamped PDF or stamped picture is signed. The pages a stamped PDF shows are a copy

@@ -109,6 +109,11 @@ def block_time_at(h):                       # version 2 anchored seals: the bloc
     import anchor
     got = anchor.node_merkle_at(h) if a.node else anchor.explorer_merkle_at(h)
     return got[1] if got else None
+if len(r.attachments[name]) > 1:            # 0.7.12: more than one file under that name: the one the signature covers
+    for cand in r.attachments[name]:
+        if dhsign.verify_payload(payload, cand, keyring, [reg], block_hash_at=block_at, block_time_at=block_time_at)[0]:
+            original = cand
+            break
 ok, lines, _ = dhsign.verify_payload(payload, original, keyring, [reg], block_hash_at=block_at, block_time_at=block_time_at)
 for l in lines:
     print("  " + l)
@@ -163,6 +168,65 @@ if pages:
     for n in pages["notes"]:
         print(f"         {n}")
 
+# the files this PDF carries, which a PDF viewer lists (release 0.7.12): the stamp's own are the signed file, the
+# signer's registration record and the stamp record (signed by this public key), the seal's artwork (its hash is in
+# the registration), the time proof (over this seal's data), and for the seal on the page, files the signed PDF itself
+# carries. Anything else is named; another file under the signed file's name means a viewer may open the wrong one.
+decoys = []
+if ok:
+    import hashlib, io as _io             # noqa: E402
+    sha = lambda b: hashlib.sha256(b).digest()
+    listed = pagecheck.attached_files(r)
+    try:
+        own = pagecheck.attached_files(PdfReader(_io.BytesIO(original))) if original[:5] == b"%PDF-" else []
+    except Exception:
+        own = []
+    events, centers = {}, {dhsign.reg_tag(reg, "center_hash")}
+    for i, (n, b) in enumerate(listed):
+        if b and b[:1] == b"{":
+            try:
+                ev = json.loads(b)
+                if isinstance(ev, dict) and ev.get("pubkey") == reg["pubkey"] and dhsign.check_registration(ev):
+                    events[i] = ev
+                    centers.add(dhsign.reg_tag(ev, "center_hash"))
+            except Exception:
+                pass
+    signed_sha, payload_sha = sha(original), sha(payload)
+    signed_names = {n for n, b in listed if b is not None and sha(b) == signed_sha}
+    kinds, other = [], []
+    def proof_of_this_seal(b):
+        try:
+            return ots.is_proof(b) and ots.Proof.from_bytes(b).digest == payload_sha
+        except Exception:
+            return False
+    def add(w):
+        if w not in kinds:
+            kinds.append(w)
+    for i, (n, b) in enumerate(listed):
+        if b is None:
+            other.append(f"{n} (unreadable)")
+            continue
+        if sha(b) == signed_sha:
+            add("the signed file")
+        elif i in events:
+            add("the stamp record" if (dhsign.reg_tag(events[i], "d") or "").startswith("digihan-stamp:") else "the signer's registration record")
+        elif sha(b).hex() in centers:
+            add("the seal's artwork")
+        elif proof_of_this_seal(b):
+            add("the time proof")
+        elif any(on == n and ob == b for on, ob in own):
+            add("the signed file's own attached files")
+        elif n in signed_names or n == name:
+            decoys.append(f"{n} ({len(b)} bytes)")
+        else:
+            other.append(f"{n} ({len(b)} bytes)")
+    if decoys:
+        print(f"  FILES: another file is attached under the signed file's name, and it is NOT the signed file: {', '.join(decoys)}")
+    elif other:
+        print(f"  FILES: also attached, and not part of the stamp: {', '.join(other)}")
+    else:
+        print(f"  FILES: only the stamp's files: {', '.join(kinds)}")
+
 if a.save_original:
     out = os.path.splitext(a.sealed)[0] + "_signed_original.pdf"
     if os.path.exists(out):
@@ -178,6 +242,11 @@ if problems:
         print(f"  - {p}")
     sys.exit(1)
 f = dhsign.parse_payload(payload)
+if decoys:
+    print(f"RESULT: THIS PDF CARRIES ANOTHER FILE NAMED {decoys[0].rsplit(' (', 1)[0]} THAT IS NOT THE SIGNED FILE.")
+    print("        The signature is valid for the signed file attached inside it, but a PDF viewer may open the other one.")
+    print("        Read the signed file (--save-original writes it out).")
+    sys.exit(2)
 if pages and pages["status"] == "differ":
     print("RESULT: THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE.")
     print("        The signature is valid for the attached file, but the pages this PDF shows are not that file's pages.")
