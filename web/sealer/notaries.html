@@ -10,7 +10,7 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='16' fill='%23b2382c'/%3E%3Cg transform='translate(50 50) scale(0.92) translate(-50 -50)' fill='none' stroke='%23f3f4f1' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='11' y='11' width='78' height='78' rx='7' stroke-width='7'/%3E%3Cg stroke-width='9'%3E%3Cpath d='M25,23 V77'/%3E%3Cpath d='M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25'/%3E%3Cpath d='M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <style>
-/* registry of notaries v1 (release 0.10.0): the Register a seal page's styles. sealing page v1 (format v0.4) -- the front page's paper and ink; one column; three numbered steps. v16 (format v0.5): Nostr signers, a second device. v17 (release 0.6.2): the page names its code's release. v18 (release 0.6.3): JPEG photos upright in the PDF; a stamped JPEG picture. v19 (release 0.6.4): the website under the seal, if asked. v20 (release 0.6.5): the seal's angle and a transparent background in the stamped picture */
+/* registry of notaries v2 (release 0.11.0; v1: release 0.10.0): the Register a seal page's styles. sealing page v1 (format v0.4) -- the front page's paper and ink; one column; three numbered steps. v16 (format v0.5): Nostr signers, a second device. v17 (release 0.6.2): the page names its code's release. v18 (release 0.6.3): JPEG photos upright in the PDF; a stamped JPEG picture. v19 (release 0.6.4): the website under the seal, if asked. v20 (release 0.6.5): the seal's angle and a transparent background in the stamped picture */
 :root {
   --paper: #f3f4f1; --card: #fbfbf9; --vermillion: #b2382c; --sumi: #23201d; --sumi-soft: #6b6660;
   --rule: rgba(35, 32, 29, .12); --ok: #2f7d4f; --warn: #9a6a12; --bad: #b2382c;
@@ -169,7 +169,7 @@ html { scrollbar-gutter: stable; }
 @media (min-width: 1024px) { .wrap { max-width: 912px; } }
 /* Register a seal v1 */
 .card a { color: var(--vermillion); font-weight: 600; }
-input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
+input[type=date], input[type=datetime-local] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
 .qr.big { width: 300px; }                                   /* the denser codes (the answer, the registration) */
 .seal-item span { text-align: center; }
 .sub-h { font: 600 15px/1.3 var(--display); margin: 18px 0 4px; }
@@ -187,6 +187,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
     <a href="seal"><b>Stamp a document</b></a>
     <a href="register"><b>Registered seal (Jitsuin)</b></a>
     <a href="scan"><b>Open scanner</b></a>
+    <a href="builders"><b>For builders</b></a>
     <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
   </nav>
 </div>
@@ -224,14 +225,29 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
 </section>
 
 <section class="card">
-  <h2><span class="n">3</span>Sign and publish</h2>
+  <h2><span class="n">3</span>Cancelled seals and registrations</h2>
+  <p>For a seal whose owner cannot cancel it themselves: its private key was lost with every copy, or the owner reports it stolen to you. A scanner then does not trust that seal's stamps from the time you give, unless a Bitcoin time proof puts a stamp earlier. With the registration's declaration, only that registration is cancelled: the seal's stamps are no longer shown as registered from that time. The list is signed with the notaries, in the same file.</p>
+  <div id="cList"></div>
+  <h3 class="sub-h">Add a cancellation</h3>
+  <label class="field">The seal's public key (npub1… or 64 hex characters) <input type="text" id="cPub" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
+  <label class="field">Not to be trusted from <input type="datetime-local" id="cFrom"></label>
+  <label class="field">Why <select id="cWhy"><option value="lost">Its private key was lost</option><option value="stolen">Its private key was stolen or exposed</option><option value="retired">Its owner no longer uses it</option><option value="other">Other</option></select></label>
+  <div class="row"><button id="cDeclBtn">Only a registration: choose its declaration…</button><span class="note" id="cDeclName"></span><button class="link hide" id="cDeclClear">Remove</button></div>
+  <div class="row"><button class="primary" id="cAdd">Add to the list</button></div>
+  <div class="msg hide" id="cMsg"></div>
+</section>
+
+<section class="card">
+  <h2><span class="n">4</span>Sign and publish</h2>
   <p>Signs the whole list with the provider's private key and sends it to the Nostr relays. Then download notaries.json and put it on digihan.org, so scanners find it without the relays. A newer list replaces an older one.</p>
   <label class="field">Private key password <input type="password" id="pw" autocomplete="current-password"></label>
   <div class="row"><button class="primary" id="pubBtn">Sign and publish</button><a class="download hide" id="dl" download="notaries.json">Download notaries.json</a></div>
   <div class="msg hide" id="pubMsg"></div>
 </section>
 
-<footer>registry of notaries v1 · release <span id="relCode">0.10.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<input type="file" id="cDeclIn" accept="application/json,.json">
+
+<footer>registry of notaries v2 · release <span id="relCode">0.11.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <script>
@@ -249,13 +265,13 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
 <script src="dhseal.js"></script>
 <script src="notary.js"></script>
 <script>
-// The public registry of notaries v1 (release 0.10.0; SPEC.md 15.4): the provider's page. One Nostr event, kind 30078,
-// d tag "digihan-notaries", signed by the provider's private key; its content {"format": "digihan-notaries-v1",
-// "notaries": [...]}. Sent to the relays the scanner reads, and saved as notaries.json for digihan.org.
+// The public registry of notaries v2 (release 0.11.0; SPEC.md 15.4 and 16.3): the provider's page. One Nostr event,
+// kind 30078, d tag "digihan-notaries", signed by the provider's private key; its content {"format": "digihan-notaries-v1",
+// "notaries": [...], "cancelled": [...] (only when not empty)}. Sent to the relays the scanner reads, and saved as notaries.json for digihan.org.
 "use strict";
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-const RELEASE = "0.10.0";
+const RELEASE = "0.11.0";
 const PROVIDER = null;     // the provider's public key (hex) the scanner trusts; the same constant as in the scanner
 if (DHS.RELEASE !== RELEASE) { $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")"; show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open it again."); }
 function show(el, kind, text) { el.className = "msg" + (kind ? " " + kind : ""); el.textContent = text; el.classList.remove("hide"); }
@@ -273,7 +289,7 @@ const Seals = (() => {
     async all() { return db ? ((await run("seals", "readonly", s => s.getAll())) || []).sort((a, b) => a.added - b.added) : []; },
     async get(pk) { return db ? (await run("seals", "readonly", s => s.get(pk))) || null : null; } };
 })();
-let prov = null, list = [], lastAt = 0;      // prov: {kf, pub, fp}; list: the notaries' entries
+let prov = null, list = [], cancelled = [], lastAt = 0;   // prov: {kf, pub, fp}; list: the notaries' entries; cancelled (release 0.11.0)
 async function renderSeals() {
   const all = (await Seals.all()).filter(r => r.kf.format === "digihan-keyfile-v1");
   $("sealsBox").classList.toggle("hide", !all.length); $("noSeals").classList.toggle("hide", !!all.length);
@@ -338,6 +354,55 @@ $("fAdd").addEventListener("click", () => {
   render(); show($("fMsg"), "ok", (at >= 0 ? "Changed" : "Added") + ": " + e.name + ". Sign and publish to make it count.");
 });
 
+// ---------------- release 0.11.0: cancelled seals and registrations (SPEC.md 16.3) ----------------
+// {public_key, from (Unix time), reason, registration (the declaration's SHA-256 hash, for a registration only)}
+const REASON_TEXT = { lost: "private key lost", stolen: "private key stolen or exposed", retired: "no longer used", other: "other" };
+const localInput = t => { const d = new Date(t * 1000), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
+let cDecl = null;                                  // {sha, name, pub}
+async function renderCancelled() {
+  const box = $("cList"); box.innerHTML = "";
+  if (!cancelled.length) { box.innerHTML = '<p class="note">None on the list.</p>'; return; }
+  for (const [i, e] of cancelled.entries()) {
+    const d = document.createElement("div"); d.className = "entry";
+    const t = document.createElement("div"); t.innerHTML = "<b></b><span></span>";
+    t.firstChild.textContent = (e.registration ? "Registration of " : "Seal ") + spaced(await DHV.fingerprint(DHV.unhex(e.public_key)));
+    t.lastChild.textContent = ["from " + utc(e.from), REASON_TEXT[e.reason] || "other", e.registration ? "declaration SHA-256 " + e.registration.slice(0, 16) + "…" : "", "public key " + DHV.npubEncode(DHV.unhex(e.public_key)).slice(0, 20) + "…"].filter(Boolean).join(" · ");
+    const r = document.createElement("div"); r.className = "row";
+    const rm = document.createElement("button"); rm.className = "link"; rm.textContent = "Remove from the list";
+    rm.onclick = () => { cancelled.splice(i, 1); renderCancelled(); show($("pubMsg"), "warn", "Removed from this list. Sign and publish to make it count."); };
+    r.append(rm); d.append(t, r); box.appendChild(d);
+  }
+}
+function cDeclShow() { $("cDeclName").textContent = cDecl ? cDecl.name + " (" + cDecl.sha.slice(0, 16) + "…)" : ""; $("cDeclClear").classList.toggle("hide", !cDecl); }
+$("cDeclBtn").addEventListener("click", () => $("cDeclIn").click());
+$("cDeclClear").addEventListener("click", () => { cDecl = null; cDeclShow(); });
+$("cDeclIn").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  cDecl = null; cDeclShow();
+  const b = new Uint8Array(await f.arrayBuffer());
+  if (!DHR.isDeclaration(b)) return show($("cMsg"), "bad", "That is not a DigiHan declaration.");
+  const d = JSON.parse(dec.decode(b));
+  if (!DHS.readPublicKey(d.public_key || "")) return show($("cMsg"), "bad", "This declaration is damaged.");
+  cDecl = { sha: DHV.hex(await DHV.sha256(b)), name: f.name, pub: d.public_key }; cDeclShow();
+  if (!$("cPub").value.trim()) $("cPub").value = DHV.npubEncode(DHV.unhex(d.public_key));
+  show($("cMsg"), "ok", "The declaration registers " + (d.name || "a person") + " (public key id " + spaced(await DHV.fingerprint(DHV.unhex(d.public_key))) + ") by " + ((d.notary && d.notary.name) || "a notary") + ".");
+});
+$("cAdd").addEventListener("click", async () => {
+  const pub = DHS.readPublicKey($("cPub").value), now = Math.floor(Date.now() / 1000), from = Math.floor(new Date($("cFrom").value).getTime() / 1000);
+  if (!pub) return show($("cMsg"), "bad", "That is not a public key: npub1… or 64 hex characters.");
+  if (!Number.isFinite(from)) return show($("cMsg"), "bad", "Choose the time from which it is not to be trusted.");
+  if (from > now + 60) return show($("cMsg"), "bad", "That time is later than now.");
+  const e = { public_key: DHV.hex(pub), from: Math.min(from, now), reason: $("cWhy").value };
+  if (cDecl) { if (cDecl.pub !== e.public_key) return show($("cMsg"), "bad", "The declaration registers a different public key."); e.registration = cDecl.sha; }
+  if (prov && e.public_key === prov.kf.pubkey) return show($("cMsg"), "bad", "That is the provider's own public key.");
+  const at = cancelled.findIndex(x => x.public_key === e.public_key && (x.registration || null) === (e.registration || null));
+  if (at >= 0) cancelled[at] = e; else cancelled.push(e);
+  cDecl = null; cDeclShow(); $("cPub").value = "";
+  await renderCancelled(); show($("cMsg"), "ok", (at >= 0 ? "Changed" : "Added") + ". Sign and publish to make it count.");
+});
+$("cFrom").value = localInput(Math.floor(Date.now() / 1000));
+
 // ---------------- loading what this seal published ----------------
 function queryRelays(filter, ms) {
   return new Promise(resolve => {
@@ -361,10 +426,11 @@ $("loadBtn").addEventListener("click", async () => {
   try { const r = await fetch("notaries.json", { cache: "no-cache" }); if (r.ok) evs.push(await r.json()); } catch (e) {}
   evs.push(...await queryRelays({ kinds: [30078], authors: [prov.kf.pubkey], "#d": ["digihan-notaries"], limit: 5 }, 5000));
   let best = null;
-  for (const ev of evs) { const n = await DHR.verifyRegistry(ev, prov.kf.pubkey).catch(() => null); if (n && (!best || ev.created_at > best.t)) best = { t: ev.created_at, n }; }
+  for (const ev of evs) { const n = await DHR.readRegistry(ev, prov.kf.pubkey).catch(() => null); if (n && (!best || ev.created_at > best.t)) best = { t: ev.created_at, n }; }
   if (!best) return show($("loadMsg"), "warn", "No list signed by this seal was found. Start a new one below.");
-  list = best.n.filter(e => e && DHS.readPublicKey(e.public_key)); lastAt = best.t; render();
-  show($("loadMsg"), "ok", "Loaded the list published " + utc(best.t) + ": " + list.length + " notar" + (list.length === 1 ? "y" : "ies") + ".");
+  list = best.n.notaries.filter(e => e && DHS.readPublicKey(e.public_key)); cancelled = best.n.cancelled; lastAt = best.t; render(); await renderCancelled();
+  show($("loadMsg"), "ok", "Loaded the list published " + utc(best.t) + ": " + list.length + " notar" + (list.length === 1 ? "y" : "ies")
+    + (cancelled.length ? ", " + cancelled.length + " cancellation" + (cancelled.length === 1 ? "" : "s") : "") + ".");
 });
 
 // ---------------- signing and publishing ----------------
@@ -375,7 +441,7 @@ function sendToRelays(ev, ms) {
     t = setTimeout(() => end(false, "no answer"), ms || 8000);
     try { ws = new WebSocket(url); } catch (e) { return end(false, "could not connect"); }
     ws.onopen = () => { try { ws.send(JSON.stringify(["EVENT", ev])); } catch (e) { end(false, "could not send"); } };
-    ws.onmessage = m => { try { const d = JSON.parse(m.data); if (d[0] === "OK" && d[1] === ev.id) end(!!d[2], d[3] || ""); } catch (e) {} };
+    ws.onmessage = m => { try { const d = JSON.parse(m.data); if (d[0] === "OK" && d[1] === ev.id) end(d[2] === true || /^duplicate:/.test(d[3] || ""), d[3] || "refused"); } catch (e) {} };
     ws.onerror = () => end(false, "could not connect"); ws.onclose = () => end(false, "closed");
   })));
 }
@@ -388,16 +454,17 @@ $("pubBtn").addEventListener("click", async () => {
     const at = Math.max(Math.floor(Date.now() / 1000), lastAt + 1);
     const ev = { pubkey: prov.kf.pubkey, created_at: at, kind: 30078,
       tags: [["d", "digihan-notaries"], ["alt", "DigiHan: the public registry of notaries"], ["t", "digihan"]],
-      content: JSON.stringify({ format: "digihan-notaries-v1", notaries: list }) };
+      content: JSON.stringify(cancelled.length ? { format: "digihan-notaries-v1", notaries: list, cancelled } : { format: "digihan-notaries-v1", notaries: list }) };
     ev.id = DHV.hex(await DHV.eventId(ev)); ev.sig = DHV.hex(await DHS.schnorrSign(DHV.unhex(ev.id), sk, crypto.getRandomValues(new Uint8Array(32))));
-    if (!(await DHR.verifyRegistry(ev, prov.kf.pubkey))) throw new Error("The signed list did not check out. Nothing was published.");
+    const back = await DHR.readRegistry(ev, prov.kf.pubkey);
+    if (!back || back.cancelled.length !== cancelled.length) throw new Error("The signed list did not check out. Nothing was published.");
     lastAt = at;
     const file = enc.encode(JSON.stringify(ev, null, 1));
     $("dl").href = URL.createObjectURL(new Blob([file], { type: "application/json" })); $("dl").classList.remove("hide");
     show($("pubMsg"), "", "Sending to the Nostr relays…");
     const res = await sendToRelays(ev);
     const ok = res.filter(r => r.ok).map(r => r.url.replace("wss://", "")), bad = res.filter(r => !r.ok).map(r => r.url.replace("wss://", "") + " (" + r.why + ")");
-    show($("pubMsg"), ok.length ? "ok" : "warn", "Signed: " + list.length + " notar" + (list.length === 1 ? "y" : "ies") + ", " + utc(at) + ". "
+    show($("pubMsg"), ok.length ? "ok" : "warn", "Signed: " + list.length + " notar" + (list.length === 1 ? "y" : "ies") + (cancelled.length ? ", " + cancelled.length + " cancellation" + (cancelled.length === 1 ? "" : "s") : "") + ", " + utc(at) + ". "
       + (ok.length ? "Saved by " + ok.join(", ") + "." : "No relay saved it.") + (bad.length ? " Not saved by " + bad.join(", ") + "." : "") + " Download notaries.json for digihan.org.");
   } catch (e) { show($("pubMsg"), "bad", e.message); }
   if (sk) sk.fill(0);
@@ -406,7 +473,7 @@ $("pubBtn").addEventListener("click", async () => {
 
 (async () => {
   if (!(await Seals.init())) show($("provMsg"), "bad", "This browser gives the page no storage (a private window, for example), so it cannot reach the seals kept on this device.");
-  await renderSeals(); render();
+  await renderSeals(); render(); renderCancelled();
 })();
 </script>
 </body>

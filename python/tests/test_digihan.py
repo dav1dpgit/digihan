@@ -489,3 +489,59 @@ def test_payloads_skip_attached_files_data():
     t = ("%PDF-1.4\n1 0 obj << /Type /EmbeddedFile /Length 2 0 R >>\nstream\n" + body + "\nendstream\nendobj\n2 0 obj " + str(len(body))
          + " endobj\n3 0 obj << /DigiHanPayload (" + "cd" * 78 + ") >> endobj\n%%EOF\n")
     assert pagecheck.payloads(t.encode("latin1")) == ["cd" * 78]
+
+
+# ---- release 0.11.0: the test vectors (tests/vectors), and later notices in verify_pdf.py ----
+VEC = os.path.join(os.path.dirname(os.path.dirname(HERE)), "tests", "vectors")
+
+
+def test_vectors_python():
+    import subprocess
+    r = subprocess.run([sys.executable, os.path.join(VEC, "run_vectors.py")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_vectors_are_reproducible(tmp_path):
+    import shutil, subprocess
+    root = os.path.dirname(os.path.dirname(HERE))
+    (tmp_path / "python").symlink_to(os.path.join(root, "python"))     # make_vectors.py finds python/ at ../../python
+    (tmp_path / "tests" / "vectors").mkdir(parents=True)
+    shutil.copy(os.path.join(VEC, "make_vectors.py"), tmp_path / "tests" / "vectors")
+    r = subprocess.run([sys.executable, str(tmp_path / "tests" / "vectors" / "make_vectors.py")], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert (tmp_path / "tests" / "vectors" / "vectors.json").read_bytes() == open(os.path.join(VEC, "vectors.json"), "rb").read()
+
+
+def test_verify_pdf_later_notices(tmp_path):
+    """A cancellation given with --notice, before and after a time proof; a cancellation by another key; a replacement
+    notice from the same public key, and one attached to the new stamp."""
+    import re, subprocess, notary, ots
+    from pypdf import PdfWriter
+    v = json.load(open(os.path.join(os.path.dirname(__file__), "web_keyfile_argon2id.json")))
+    sk = dhsign.unlock_key(v["keyfile"], v["password"]); pub = v["keyfile"]["pubkey"]
+    src = os.path.join(FIX, "picture_cover.pdf")
+    payload = bytes.fromhex(re.search(rb"/DigiHanPayload\s*\(([0-9a-f]{156})\)", _fix("picture_cover.pdf")).group(1).decode())
+    doc_sha = hashlib.sha256(_fix("picture.jpg")).hexdigest()
+    def signed(ev, key):
+        ev = dict(ev); eid = dhsign.nostr_event_id(ev); ev["id"] = eid.hex(); ev["sig"] = bip340.sign(eid, key, bytes(32)).hex(); return ev
+    def put(name, obj):
+        p = tmp_path / name; p.write_text(json.dumps(obj)); return str(p)
+    run = lambda *a: subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "verify_pdf.py"), *a], capture_output=True, text=True)
+    t = 1797200000
+    cancel = put("cancel.json", signed(notary.cancellation_event(pub, pub, t, "stolen", at=t), sk))
+    r = run(src, "--notice", cancel)
+    assert r.returncode == 2 and "CANCELLED: this seal was cancelled by the seal's own private key" in r.stdout and "THIS SEAL WAS CANCELLED" in r.stdout, r.stdout + r.stderr
+    sk2, pk2 = dhsign.new_key()
+    other = put("other.json", signed(notary.cancellation_event(pk2.hex(), pub, t, "stolen", at=t), sk2))
+    r = run(src, "--notice", other)
+    assert r.returncode == 0 and "CANCELLED" not in r.stdout, r.stdout
+    repl = put("repl.json", signed(notary.replacement_event(pub, "ab" * 32, [{"document_sha256": doc_sha, "name": "picture.jpg"}], "a better photo", at=t), sk))
+    r = run(src, "--notice", repl)
+    assert r.returncode == 2 and "REPLACED: a later stamp by this public key replaces this one" in r.stdout and "a better photo" in r.stdout, r.stdout
+    # the notice attached to a stamp it names as the new one: the stamp says what it replaces; FILES names it
+    mine = signed(notary.replacement_event(pub, doc_sha, [{"document_sha256": "cd" * 32, "name": "old.jpg"}], at=t), sk)
+    w = PdfWriter(clone_from=src); w.add_attachment("digihan-replaces.json", json.dumps(mine).encode()); p = tmp_path / "new.pdf"; w.write(str(p))
+    r = run(str(p))
+    assert r.returncode == 0 and "REPLACES: this stamp says it replaces an earlier stamp by this public key: old.jpg" in r.stdout \
+        and "the replacement notice" in r.stdout, r.stdout + r.stderr
+    assert "not a DigiHan cancellation" in run(src, "--notice", put("junk.json", {"kind": 1})).stdout

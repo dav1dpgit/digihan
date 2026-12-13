@@ -169,7 +169,7 @@ html { scrollbar-gutter: stable; }
 @media (min-width: 1024px) { .wrap { max-width: 912px; } }
 /* Register a seal v1 */
 .card a, .lead a { color: var(--vermillion); font-weight: 600; }
-input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
+input[type=date], input[type=datetime-local] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
 .qr.big { width: 300px; }                                   /* the denser codes (the answer, the registration) */
 .seal-item span { text-align: center; }
 </style>
@@ -183,6 +183,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
     <a href="seal"><b>Stamp a document</b></a>
     <a href="register" aria-current="page"><b>Registered seal (Jitsuin)</b></a>
     <a href="scan"><b>Open scanner</b></a>
+    <a href="builders"><b>For builders</b></a>
     <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
   </nav>
 </div>
@@ -276,14 +277,32 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
   <div class="msg hide" id="zMsg"></div>
 </section>
 
+<!-- release 0.11.0: a notary cancels a registration (SPEC.md section 16) -->
+<section class="card hide" id="rcCard">
+  <h2><span class="n">5</span>Cancel a registration</h2>
+  <p>When a seal you registered should no longer count as registered: the person asks, their private key was lost or stolen, or the identity they showed turns out false. Scanners then show that seal's stamps from the time you choose as no longer registered. The cancellation is signed with your notary's private key and goes to the Nostr relays; save it too. It cannot be undone.</p>
+  <div class="row"><button id="rcPick">Choose the declaration…</button><span class="note" id="rcName"></span></div>
+  <p class="note">The declaration you saved when you registered the seal, or a PDF the person stamped with it (the declaration is attached there).</p>
+  <div id="rcWhat" class="hide">
+    <div class="what" id="rcList"></div>
+    <label class="field">Why <select id="rcWhy"><option value="retired">The person asked, or no longer uses the seal</option><option value="stolen">The person's private key was stolen or exposed</option><option value="lost">The person's private key was lost</option><option value="other">Other, such as an identity found to be false</option></select></label>
+    <label class="field">No longer registered from <input type="datetime-local" id="rcFrom"><small>Now, or an earlier time.</small></label>
+    <label class="field">Your private key password <input type="password" id="rcPw" autocomplete="current-password"></label>
+    <label class="check"><input type="checkbox" id="rcSure"><span>I understand that a cancellation cannot be undone</span></label>
+    <div class="row"><button class="primary" id="rcGo">Cancel this registration</button><a class="download hide" id="rcDl" download>Save the cancellation</a></div>
+  </div>
+  <div class="msg hide" id="rcMsg"></div>
+</section>
+
 <div id="cam" class="cam hide" role="dialog" aria-label="Scan a QR code">
   <video id="camVideo" playsinline muted></video>
   <div class="cam-bar"><span id="camText"></span><button id="camClose">Cancel</button></div>
 </div>
 <input type="file" id="qrPhotoIn" accept="image/*">
 <input type="file" id="zIn" accept="application/pdf,.pdf">
+<input type="file" id="rcIn" accept="application/json,.json,application/pdf,.pdf">
 
-<footer>Register a seal v2 · release <span id="relCode">0.10.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>Register a seal v3 · release <span id="relCode">0.11.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <script>
@@ -317,7 +336,7 @@ input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid 
 "use strict";
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-const RELEASE = "0.10.0", WINDOW_S = 90, MM = 72 / 25.4;
+const RELEASE = "0.11.0", WINDOW_S = 90, MM = 72 / 25.4;
 if (DHS.RELEASE !== RELEASE || typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE) {
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open digihan.org/register again.");
@@ -386,7 +405,7 @@ async function pick(rec) {
   if (kf.notary) rows.push(["Notary's seal", kf.notary.name + ", commission " + kf.notary.commission]);
   const info = $("pickedInfo"); info.innerHTML = ""; for (const [b, t] of rows) { const d = document.createElement("div"); d.innerHTML = "<b></b> <span></span>"; d.firstChild.textContent = b; d.lastChild.textContent = t; info.appendChild(d); }
   $("pickedRow").classList.remove("hide");
-  fillNotary(); resetPerson(); resetReg();
+  fillNotary(); resetPerson(); resetReg(); resetRc();
   await renderSeals();
 }
 $("sealsList").addEventListener("click", async ev => {
@@ -399,8 +418,8 @@ function setRole(r) {
   $("roleNote").textContent = r === "person" ? "Pick the seal to register. Its private key must be on this phone: a Nostr signer or a private key kept elsewhere cannot sign the notary's code in time."
     : "Pick your own seal: the one you stamp with as a notary.";
   $("personCard").classList.toggle("hide", r !== "person");
-  for (const id of ["notaryCard", "regCard", "nzCard"]) $(id).classList.toggle("hide", r !== "notary");
-  resetPerson(); resetReg();
+  for (const id of ["notaryCard", "regCard", "nzCard", "rcCard"]) $(id).classList.toggle("hide", r !== "notary");
+  resetPerson(); resetReg(); resetRc();
 }
 $("rolePerson").addEventListener("click", () => setRole("person"));
 $("roleNotary").addEventListener("click", () => setRole("notary"));
@@ -698,6 +717,79 @@ $("zMake").addEventListener("click", async () => {
     await Seals.handoff({ name: base + "_certificate.pdf", bytes, at: Date.now(), pubkey: seal.kf.pubkey });
     location.href = "seal";
   } catch (e) { show($("zMsg"), "bad", e.message); $("zMake").disabled = false; }
+});
+
+// ---------------- release 0.11.0: the notary cancels a registration (SPEC.md section 16) ----------------
+// A Nostr event (kind 30078) signed by the notary named in the declaration: the person's public key, the time from
+// which the registration no longer holds, and the declaration's SHA-256 hash. A scanner then shows that seal's
+// stamps from that time as no longer registered. It goes to the same relays the scanner reads.
+const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
+function sendToRelays(ev, ms) {                                       // -> {saved: [url], failed: [{url, why}]}
+  return Promise.all(RELAYS.map(url => new Promise(res => {
+    let ws = null, done = false, t = 0;
+    const end = (ok, why) => { if (done) return; done = true; clearTimeout(t); try { if (ws) ws.close(); } catch (e) {} res({ url, ok, why }); };
+    t = setTimeout(() => end(false, "no answer"), ms || 8000);
+    try { ws = new WebSocket(url); } catch (e) { return end(false, "could not connect"); }
+    ws.onopen = () => { try { ws.send(JSON.stringify(["EVENT", ev])); } catch (e) { end(false, "could not send"); } };
+    ws.onmessage = m => { try { const d = JSON.parse(m.data); if (d[0] === "OK" && d[1] === ev.id) end(d[2] === true || /^duplicate:/.test(d[3] || ""), d[3] || "refused"); } catch (e) {} };
+    ws.onerror = () => end(false, "could not connect");
+    ws.onclose = () => end(false, "closed without an answer");
+  }))).then(l => ({ saved: l.filter(x => x.ok).map(x => x.url), failed: l.filter(x => !x.ok) }));
+}
+const relayName = u => u.replace("wss://", "");
+const whyList = failed => { const by = new Map(); for (const f of failed) by.set(f.why, [...(by.get(f.why) || []), relayName(f.url)]);
+  return [...by].map(([why, names]) => names.join(", ") + ": " + why).join("; "); };
+const localInput = t => { const d = new Date(t * 1000), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
+let rcS = null;                                   // {bytes, d, sha, fp}
+function resetRc() { rcS = null; $("rcWhat").classList.add("hide"); $("rcDl").classList.add("hide"); hide($("rcMsg")); $("rcName").textContent = ""; $("rcPw").value = ""; $("rcSure").checked = false; }
+$("rcPick").addEventListener("click", () => $("rcIn").click());
+$("rcIn").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  resetRc(); $("rcName").textContent = "Reading " + f.name + "…";
+  try {
+    if (!seal) throw new Error("Pick your seal first (step 1).");
+    const b = new Uint8Array(await f.arrayBuffer());
+    let decl = null;
+    if (/^%PDF/.test(dec.decode(b.slice(0, 5)))) {
+      const a = (await DHC.listAttached(PDFLib, b)).find(x => x.bytes && DHR.isDeclaration(x.bytes));
+      if (!a) throw new Error("That PDF has no declaration attached. Choose the declaration you saved, or a PDF stamped with the registered seal.");
+      decl = a.bytes;
+    } else if (DHR.isDeclaration(b)) decl = b;
+    else throw new Error("That is not a DigiHan declaration. Choose the declaration you saved when you registered the seal.");
+    const d = JSON.parse(dec.decode(decl));
+    if (d.act !== "registration" || !h64(d.public_key) || !d.notary || !h64(d.notary.public_key || "") || !Number.isSafeInteger(d.time)) throw new Error("This declaration is damaged.");
+    if (d.notary.public_key !== seal.kf.pubkey) throw new Error("This declaration names a different notary (" + (d.notary.name || "?") + "). Only the notary it names can cancel it: pick that notary's seal in step 1.");
+    const fp = await DHV.fingerprint(DHV.unhex(d.public_key));
+    rcS = { bytes: decl, d, sha: DHV.hex(await DHV.sha256(decl)), fp };
+    list($("rcList"), [["The person", d.name || "no name given"], ["Their public key id", spaced(fp)], ["Registered", utc(d.time) + " by " + (d.notary.name || "you")], ["Declaration SHA-256", rcS.sha]]);
+    const now = Math.floor(Date.now() / 1000);
+    $("rcFrom").value = localInput(now); $("rcFrom").max = localInput(now + 60);
+    $("rcWhat").classList.remove("hide"); $("rcName").textContent = f.name;
+  } catch (e) { $("rcName").textContent = f.name; show($("rcMsg"), "bad", e.message); }
+});
+$("rcGo").addEventListener("click", async () => {
+  if (!rcS || !seal) return;
+  const m = $("rcMsg"), now = Math.floor(Date.now() / 1000), from = Math.floor(new Date($("rcFrom").value).getTime() / 1000);
+  if (!Number.isFinite(from)) return show(m, "bad", "Choose the time from which the registration no longer holds.");
+  if (from > now + 60) return show(m, "bad", "That time is later than now. A cancellation holds from now or from an earlier time.");
+  if (!$("rcSure").checked) return show(m, "bad", "Tick “I understand that a cancellation cannot be undone” first.");
+  $("rcGo").disabled = true; let sk = null;
+  try {
+    show(m, "", "Opening your private key…");
+    sk = await unlock($("rcPw"));
+    const t = await DHR.cancellationEvent(seal.kf.pubkey, { public_key: rcS.d.public_key, from: Math.min(from, now), reason: $("rcWhy").value, registration: rcS.sha }, now);
+    const id = await DHV.eventId(t), ev = { ...t, id: DHV.hex(id), sig: DHV.hex(await DHS.schnorrSign(id, sk, crypto.getRandomValues(new Uint8Array(32)))) };
+    const c = await DHR.readCancellation(ev);
+    if (!c || c.by !== seal.kf.pubkey || c.registration !== rcS.sha || c.publicKey !== rcS.d.public_key) throw new Error("The cancellation did not check out. Nothing was sent.");
+    const a = $("rcDl"); a.href = URL.createObjectURL(new Blob([JSON.stringify(ev, null, 1)], { type: "application/json" }));
+    a.download = "digihan-cancel-registration-" + rcS.fp + ".json"; a.classList.remove("hide");
+    show(m, "", "Sending the cancellation to the relays…");
+    const r = await sendToRelays(ev), after = " Save the cancellation for your records, and give it to the person.";
+    if (!r.saved.length) show(m, "warn", "Signed, but no relay saved the cancellation (" + whyList(r.failed) + "). Save it, and tap “Cancel this registration” again when online." + after);
+    else show(m, r.failed.length ? "warn" : "ok", "Cancelled. Saved by " + r.saved.map(relayName).join(", ") + "." + (r.failed.length ? " Not saved by " + whyList(r.failed) + "." : "") + after);
+  } catch (e) { show(m, "bad", e.message); }
+  finally { if (sk) sk.fill(0); $("rcGo").disabled = false; }
 });
 
 // ---------------- start ----------------

@@ -1,0 +1,755 @@
+{
+ "about": "DigiHan test vectors, release 0.11.0. TEST KEYS ONLY: the secret keys below are published and must never hold anything. Signatures use BIP340 with an all-zero aux value. Made by make_vectors.py; checked by run_vectors.py and run_vectors.js.",
+ "keys": [
+  {
+   "label": "owner",
+   "secret_key": "d167cc3d425b202b771d8c154a269a78cd963b857b08e5e6cfdceb937ba25d88",
+   "public_key": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+   "key_id": "cc5de19ee206432d",
+   "npub": "npub1pz9gqpu4uma03h4ys8t250k4nhdhsj98ps7lagqkpc366gt49plqza0t2u"
+  },
+  {
+   "label": "notary",
+   "secret_key": "7434613315dd4ae71a97f51e036fe964384aecc4a781dfbd415d7bb26372a153",
+   "public_key": "bc489f67ef864d685ee2470a1619ca4a971f7e6d6d5cea7bc253caf5831bd5b9",
+   "key_id": "523fd79b4bc3ed85",
+   "npub": "npub1h3yf7el0sexkshhzgu9pvxw2f2t37lndd4ww577z2090tqcm6kus0zw9af"
+  },
+  {
+   "label": "provider",
+   "secret_key": "a56b17499589560594436b46bc9c3dad2943b43b117030f738ed490c56c98426",
+   "public_key": "3253cd368e3b2b8962c1f7ff05f8d1d714f1e50598808467e34ee5a66ec433d2",
+   "key_id": "84c4d3e2d9175dd1",
+   "npub": "npub1xffu6d5w8v4cjckp7llst7x36u20reg9nzqggelrfmj6vmkyx0fq9ct9eh"
+  },
+  {
+   "label": "other",
+   "secret_key": "15a7316379ad7575b7e1b42c0b26a884ca71dcae392c7dc6e3003299affff325",
+   "public_key": "b6a53d148fd2517e433030a416922242e364a1bcca1a5a4951b92d36e6e211e9",
+   "key_id": "7b720f92480ef307",
+   "npub": "npub1k6jn69y06fghusesxzjpdy3zgt3kfgduegd95j23hykndehzz85s2h4qsr"
+  },
+  {
+   "label": "lost",
+   "secret_key": "82c9e16588ea0d30c0b3d69eae137f8d39becd517ef0eac7e55dd4a4d0f96819",
+   "public_key": "97df8da5115db1795270f6bf9fcf9964b6f119b0f329bf030ca2ceb389cacc0a",
+   "key_id": "e5d74ecf1cf3ecd0",
+   "npub": "npub1jl0cmfg3tkchj5ns76lelnuevjm0zxds7v5m7qcv5t8t8zw2es9qa5lu79"
+  }
+ ],
+ "canonical_json": {
+  "profile": "digihan-canonical-json/1",
+  "cases": [
+   {
+    "name": "keys sorted at every level, inside arrays too",
+    "value": {
+     "b": [
+      {
+       "z": 1,
+       "a": 2
+      }
+     ],
+     "a": {
+      "y": null,
+      "x": true
+     }
+    },
+    "bytes_utf8": "{\"a\":{\"x\":true,\"y\":null},\"b\":[{\"a\":2,\"z\":1}]}",
+    "sha256": "a8286eb558c95035dc71c16da583cf2c5cd854fa3f90cd96a4889043260808ad"
+   },
+   {
+    "name": "UTF-8 not escaped; quote, backslash and control characters escaped",
+    "value": {
+     "name": "印 Ünï \"q\" \\ \n\t\u0001\u001f",
+     "emoji": "😀"
+    },
+    "bytes_utf8": "{\"emoji\":\"😀\",\"name\":\"印 Ünï \\\"q\\\" \\\\ \\n\\t\\u0001\\u001f\"}",
+    "sha256": "17c0ca559fb8c80dafc96ccdc0a7c0ab06c12973d7d686ee09746f54b68424aa"
+   },
+   {
+    "name": "integers at the limits",
+    "value": {
+     "max": 9007199254740991,
+     "min": -9007199254740991,
+     "zero": 0
+    },
+    "bytes_utf8": "{\"max\":9007199254740991,\"min\":-9007199254740991,\"zero\":0}",
+    "sha256": "b7b2401ddca2165824e98c61890c0aaec470258d3119dd265d02be9438bf47e6"
+   },
+   {
+    "name": "a declaration's shape",
+    "value": {
+     "format": "digihan-declaration-v1",
+     "act": "registration",
+     "public_key": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+     "id": null,
+     "notary": {
+      "public_key": "bc489f67ef864d685ee2470a1619ca4a971f7e6d6d5cea7bc253caf5831bd5b9",
+      "name": "Test notary"
+     },
+     "time": 1797000000
+    },
+    "bytes_utf8": "{\"act\":\"registration\",\"format\":\"digihan-declaration-v1\",\"id\":null,\"notary\":{\"name\":\"Test notary\",\"public_key\":\"bc489f67ef864d685ee2470a1619ca4a971f7e6d6d5cea7bc253caf5831bd5b9\"},\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"time\":1797000000}",
+    "sha256": "16426063d8521e1e48ca8b5b6d565f9ad9298b746e2179586d28c3706a8a4a4f"
+   }
+  ],
+  "rejects": [
+   {
+    "name": "a number with a fraction",
+    "value_json": "{\"a\":1.5}"
+   },
+   {
+    "name": "an integer beyond 2^53 - 1",
+    "value_json": "{\"a\":9007199254740992}"
+   },
+   {
+    "name": "a key that is not ASCII",
+    "value_json": "{\"é\":1}"
+   },
+   {
+    "name": "a lone surrogate",
+    "value_json": "{\"a\":\"\\ud800\"}"
+   }
+  ]
+ },
+ "seal": {
+  "document_utf8": "DigiHan test vector document.\n",
+  "document_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+  "artwork_sha256": "4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa",
+  "registration": {
+   "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+   "created_at": 1796990000,
+   "kind": 30078,
+   "tags": [
+    [
+     "d",
+     "digihan-center:4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa"
+    ],
+    [
+     "center_hash",
+     "4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa"
+    ],
+    [
+     "f",
+     "cc5de19ee206432d"
+    ],
+    [
+     "alt",
+     "DigiHan seal: artwork registration"
+    ],
+    [
+     "t",
+     "digihan"
+    ]
+   ],
+   "content": "{\"app\": \"DigiHan\", \"format\": \"v0.3\", \"center_hash\": \"4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa\"}",
+   "id": "724e16af16db915d9f3144de8c29397bee47fbc063515c79d6c6b9c488b56505",
+   "sig": "344d4bb5f17d8695d2ea4002cc8b80382bf61455a74e13885ea82cea19b1b7d9328df3c898653d85f4a4d3b577909854ac94ccf2674056d5e3bde1612cb2eb9b"
+  },
+  "tampered_document_utf8": "DigiHan test vector document.\n!",
+  "cases": [
+   {
+    "name": "version 1, no artwork, time stated",
+    "version": 1,
+    "flags": 0,
+    "time_field": 1797000000,
+    "block": null,
+    "signed_message": "c13c2276502574e14cf1fb92db5eb0db19a3ecaad4cc64479e070cc26b94e1f8",
+    "payload": "10cc5de19ee206432d006b1c0b40963793f56480b302d301743a557616abc2485642d416674f19e6b788087ce67ccd44787977aa86d541b3106c7541be929976f53cde768fdaa5082da5c3a05ee9",
+    "valid": true
+   },
+   {
+    "name": "version 1, artwork, time stated",
+    "version": 1,
+    "flags": 4,
+    "time_field": 1797000000,
+    "block": null,
+    "signed_message": "caad4d118e1d43fcb870817387fdf063d1187d30eb52c612e404eafe8e08f43c",
+    "payload": "14cc5de19ee206432d006b1c0b40001c878afb75cbf17d0907af40b6b2c80075bab67f011eb0beb6a0509cc1444cb6af7b56e1aac8688aa636c58aeaf768f465d726adbeb25580aa4b150a545ab3",
+    "valid": true
+   },
+   {
+    "name": "version 1, artwork, tied to a Bitcoin block",
+    "version": 1,
+    "flags": 5,
+    "time_field": 930000,
+    "block": {
+     "height": 930000,
+     "hash": "b0dd049cf973743ef222ac5571a4e71ab9488b62f1ccf359f08aeb8cc1220f29",
+     "time": 1796999400
+    },
+    "signed_message": "4e30c7c8fb8b801d08f6647ba489eb897a34388dc490b272f93b3b59b6f939d6",
+    "payload": "15cc5de19ee206432d00000e30d0b2b44222e896c2fc774ff73c30d34c602446c15888ff396c3364d0dbb2f7387f5eeb9cd15eb997f6056047ddf1e19b6b39ac822692e47989472f9eaa35991a06",
+    "valid": true
+   },
+   {
+    "name": "version 2 (stamp event), artwork, time stated",
+    "version": 2,
+    "flags": 4,
+    "time_field": 1797000000,
+    "block": null,
+    "stamp_event": {
+     "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+     "created_at": 1797000000,
+     "kind": 30078,
+     "tags": [
+      [
+       "d",
+       "digihan-stamp:58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f:1797000000"
+      ],
+      [
+       "x",
+       "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f"
+      ],
+      [
+       "f",
+       "cc5de19ee206432d"
+      ],
+      [
+       "center_hash",
+       "4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa"
+      ],
+      [
+       "alt",
+       "DigiHan stamp: a seal on a document"
+      ]
+     ],
+     "content": "DigiHan stamp. Document SHA-256: 58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f."
+    },
+    "stamp_event_id": "9c94e23dcc00194c8a4de196a24aa9662df9061e03a00d56714049bd5aecdfcf",
+    "payload": "24cc5de19ee206432d006b1c0b40fcbf74c0605af98bd43cd3af69d5e6ea446986c04600cd855f1d06ee0d80755cf0fc46dee45b0cc1455c05bf70b390a06881b867feee361b656ec81c9bdd7bbf",
+    "valid": true
+   },
+   {
+    "name": "version 2 (stamp event), artwork, tied to a Bitcoin block",
+    "version": 2,
+    "flags": 5,
+    "time_field": 930000,
+    "block": {
+     "height": 930000,
+     "hash": "b0dd049cf973743ef222ac5571a4e71ab9488b62f1ccf359f08aeb8cc1220f29",
+     "time": 1796999400
+    },
+    "stamp_event": {
+     "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+     "created_at": 1796999400,
+     "kind": 30078,
+     "tags": [
+      [
+       "d",
+       "digihan-stamp:58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f:930000"
+      ],
+      [
+       "x",
+       "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f"
+      ],
+      [
+       "f",
+       "cc5de19ee206432d"
+      ],
+      [
+       "center_hash",
+       "4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa"
+      ],
+      [
+       "block",
+       "930000",
+       "b0dd049cf973743ef222ac5571a4e71ab9488b62f1ccf359f08aeb8cc1220f29"
+      ],
+      [
+       "alt",
+       "DigiHan stamp: a seal on a document"
+      ]
+     ],
+     "content": "DigiHan stamp. Document SHA-256: 58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f. No earlier than Bitcoin block 930000."
+    },
+    "stamp_event_id": "e4aeba48f6a66f95790c71c3a7486fe41dd814fc9e94c0dc845d16ef1c112dd2",
+    "payload": "25cc5de19ee206432d00000e30d0a0c299a98b3d121e15124b1f3e617d1d87701adf1f5ed6c9f53c84530194d95e3d0be6e9a757c48c63b1c50199e7b067364909d55e1e19c9e36a7965935f4d10",
+    "valid": true
+   }
+  ]
+ },
+ "registry": {
+  "event": {
+   "pubkey": "3253cd368e3b2b8962c1f7ff05f8d1d714f1e50598808467e34ee5a66ec433d2",
+   "created_at": 1797100000,
+   "kind": 30078,
+   "tags": [
+    [
+     "d",
+     "digihan-notaries"
+    ],
+    [
+     "alt",
+     "DigiHan: the public registry of notaries"
+    ],
+    [
+     "t",
+     "digihan"
+    ]
+   ],
+   "content": "{\"format\":\"digihan-notaries-v1\",\"notaries\":[{\"public_key\":\"bc489f67ef864d685ee2470a1619ca4a971f7e6d6d5cea7bc253caf5831bd5b9\",\"name\":\"Test notary\",\"commission\":\"T-1\",\"commission_expires\":\"2030-12-31\",\"jurisdiction\":\"Test county\",\"enrolled\":\"2026-01-01\"}],\"cancelled\":[{\"public_key\":\"97df8da5115db1795270f6bf9fcf9964b6f119b0f329bf030ca2ceb389cacc0a\",\"from\":1797050000,\"reason\":\"lost\"},{\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797080000,\"reason\":\"other\",\"registration\":\"d28adcd1e1ffb8a2bc1a5ed7e7fb905ce98e9a371b7a43eba09eb329117bfea6\"}]}",
+   "id": "eb1e33aae0bc73534b0087308b799c6c2026c64d478bc1ee2d0f2ced49e6caae",
+   "sig": "c92d0eb98e52f172a11b672fd90e5f0b1106da8e6c0384bfd298b471689edc10e8de854614ab066e97c0204b539223dc37ce893379b4fc0457817088d88b0a33"
+  },
+  "provider": "3253cd368e3b2b8962c1f7ff05f8d1d714f1e50598808467e34ee5a66ec433d2",
+  "expect": {
+   "notaries": 1,
+   "cancelled": 2
+  },
+  "not_the_provider": "b6a53d148fd2517e433030a416922242e364a1bcca1a5a4951b92d36e6e211e9"
+ },
+ "declaration": {
+  "bytes_utf8": "{\"act\":\"registration\",\"artwork_sha256\":\"4b58229c4b129488e26be3bc718e90b1f9c16b5aa47b41cc436fa26c88ad82aa\",\"challenge\":\"2dd00bd77e0222ced882665481a9c1d9f907309d16e05ed007a1ea63928477a9\",\"challenge_sig\":\"00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\",\"format\":\"digihan-declaration-v1\",\"id\":null,\"name\":\"Test owner\",\"notary\":{\"commission\":\"T-1\",\"commission_expires\":\"2030-12-31\",\"jurisdiction\":\"Test county\",\"name\":\"Test notary\",\"public_key\":\"bc489f67ef864d685ee2470a1619ca4a971f7e6d6d5cea7bc253caf5831bd5b9\"},\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"time\":1796995000}",
+  "sha256": "d28adcd1e1ffb8a2bc1a5ed7e7fb905ce98e9a371b7a43eba09eb329117bfea6"
+ },
+ "notices": {
+  "events": {
+   "owner_cancels": {
+    "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+    "created_at": 1797200000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-cancel-v1\",\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797196400,\"reason\":\"stolen\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-cancel:cc5de19ee206432d:1797200000"
+     ],
+     [
+      "f",
+      "cc5de19ee206432d"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-cancel"
+     ],
+     [
+      "alt",
+      "DigiHan: a seal cancelled by its owner"
+     ]
+    ],
+    "id": "9fbef6dc1644333a77b483ffe254fac34fc2852eade3604c7b45d7e92aca5b07",
+    "sig": "fe06ea76133e982fec13f4fa5ef552a7d361d687b2669a70339442171fd0a3e9b190ca62a12c1f648b35aa4d5638aa07ed01756128900e92167a7cc488c031d1"
+   },
+   "notary_cancels_registration": {
+    "pubkey": "bc489f67ef864d685ee2470a1619ca4a971f7e6d6d5cea7bc253caf5831bd5b9",
+    "created_at": 1797300000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-cancel-v1\",\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797300000,\"reason\":\"retired\",\"registration\":\"d28adcd1e1ffb8a2bc1a5ed7e7fb905ce98e9a371b7a43eba09eb329117bfea6\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-cancel:cc5de19ee206432d:1797300000:d28adcd1e1ffb8a2"
+     ],
+     [
+      "f",
+      "cc5de19ee206432d"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-cancel"
+     ],
+     [
+      "alt",
+      "DigiHan: a registered seal's registration cancelled by its notary"
+     ]
+    ],
+    "id": "002782a537a2bf847a415758726bca94e364fda45f7391d9922ba85a36f4d800",
+    "sig": "fa8d762a5aeb0e0d0481752a24396bc9722dc6796db7928ef704f07ac0a65b690e1a755e83d5d5e16a13fd0677827f6b62a51d155ca76fb87e4de194ebb81030"
+   },
+   "other_key_cancels": {
+    "pubkey": "b6a53d148fd2517e433030a416922242e364a1bcca1a5a4951b92d36e6e211e9",
+    "created_at": 1797200000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-cancel-v1\",\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797192800,\"reason\":\"stolen\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-cancel:cc5de19ee206432d:1797200000"
+     ],
+     [
+      "f",
+      "cc5de19ee206432d"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-cancel"
+     ],
+     [
+      "alt",
+      "DigiHan: a seal cancelled by its owner"
+     ]
+    ],
+    "id": "8e44eee513b5395c5e58b11dc8f6ffb03d5b872258ef1fa0b7bfa25b471271ce",
+    "sig": "e01a2a5990ff97182409fa11e7bf3479522095ee69fe256f39247e10af2784815bf19f17a78484c817b2ed9e89ac78bce1dfdd6271ed3b13c8bcff92cf963e21"
+   },
+   "other_key_cancels_registration": {
+    "pubkey": "b6a53d148fd2517e433030a416922242e364a1bcca1a5a4951b92d36e6e211e9",
+    "created_at": 1797300000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-cancel-v1\",\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797292800,\"reason\":\"other\",\"registration\":\"d28adcd1e1ffb8a2bc1a5ed7e7fb905ce98e9a371b7a43eba09eb329117bfea6\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-cancel:cc5de19ee206432d:1797300000:d28adcd1e1ffb8a2"
+     ],
+     [
+      "f",
+      "cc5de19ee206432d"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-cancel"
+     ],
+     [
+      "alt",
+      "DigiHan: a registered seal's registration cancelled by its notary"
+     ]
+    ],
+    "id": "c2ce6fef0d17cd21029346b40a21222556d49b7f533ab6177c9ee74879025682",
+    "sig": "1f9d012f572f78440959bcdacff9ae834c12887c81c711955e9bae3b5c648298903e7d6b63cdb576feb0f5e6c2741f15be315124e309b4479309f265583f11d4"
+   },
+   "owner_replaces": {
+    "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+    "created_at": 1797400000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-replaces-v1\",\"document_sha256\":\"4388cfebb8072e7cf04e3131cadb383e0d072b79485b6417acf4a02c950aaba5\",\"replaces\":[{\"document_sha256\":\"58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f\",\"name\":\"document.txt\",\"payload\":\"14cc5de19ee206432d006b1c0b40001c878afb75cbf17d0907af40b6b2c80075bab67f011eb0beb6a0509cc1444cb6af7b56e1aac8688aa636c58aeaf768f465d726adbeb25580aa4b150a545ab3\"}],\"reason\":\"a typo corrected\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-replaces:4388cfebb8072e7cf04e3131cadb383e0d072b79485b6417acf4a02c950aaba5"
+     ],
+     [
+      "f",
+      "cc5de19ee206432d"
+     ],
+     [
+      "x",
+      "4388cfebb8072e7cf04e3131cadb383e0d072b79485b6417acf4a02c950aaba5"
+     ],
+     [
+      "replaces",
+      "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-replaces"
+     ],
+     [
+      "alt",
+      "DigiHan: a stamp that replaces an earlier one"
+     ]
+    ],
+    "id": "595d9dc34ac9165bccccec62977ea7ff716627373fe308406e620c75ac69d088",
+    "sig": "aa4adb6625155b64814e7aa75a604e011d94e72026f6252ca0c76e6725595f5225c15ae72006a816a1cd675a72f16f9a806b43b6ca97dc2f00f3782300b03590"
+   },
+   "other_key_replaces": {
+    "pubkey": "b6a53d148fd2517e433030a416922242e364a1bcca1a5a4951b92d36e6e211e9",
+    "created_at": 1797400000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-replaces-v1\",\"document_sha256\":\"2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\",\"replaces\":[{\"document_sha256\":\"58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f\",\"name\":\"document.txt\"}]}",
+    "tags": [
+     [
+      "d",
+      "digihan-replaces:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+     ],
+     [
+      "f",
+      "7b720f92480ef307"
+     ],
+     [
+      "x",
+      "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"
+     ],
+     [
+      "replaces",
+      "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-replaces"
+     ],
+     [
+      "alt",
+      "DigiHan: a stamp that replaces an earlier one"
+     ]
+    ],
+    "id": "6df9dc55305ac4379e842b0738fadd6352f024c7aa254b56dfee50a2d71879ce",
+    "sig": "0108f12a47bc04432e6b4316986af4d802ebf5fb6c252b544e523dc4576d696de58724e785d3c5ef5b4f4b1d2b7da13532c2df1a9fa5dc6fa56f1be593f7befc"
+   },
+   "owner_cancels_wrong_f_tag": {
+    "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+    "created_at": 1797200000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-cancel-v1\",\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797196400,\"reason\":\"stolen\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-cancel:cc5de19ee206432d:1797200000"
+     ],
+     [
+      "f",
+      "7b720f92480ef307"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-cancel"
+     ],
+     [
+      "alt",
+      "DigiHan: a seal cancelled by its owner"
+     ]
+    ],
+    "id": "e6a6aeda44662190458a5e6890c2a6831c1037c907697735f5d915f58c89ece1",
+    "sig": "69be948f436b5e89ed70ada6e5c58774c7cf7702ca191784bb51d4ec94fa123840bca04359720f1f84fd4adad59faf40242ceeabc677b3bd078ef09a674abdf3"
+   },
+   "owner_cancels_tampered": {
+    "pubkey": "088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e",
+    "created_at": 1797200000,
+    "kind": 30078,
+    "content": "{\"format\":\"digihan-cancel-v1\",\"public_key\":\"088a800795e6faf8dea481d6aa3ed59ddb7848a70c3dfea0160e23ad2175287e\",\"from\":1797196400,\"reason\":\"lost\"}",
+    "tags": [
+     [
+      "d",
+      "digihan-cancel:cc5de19ee206432d:1797200000"
+     ],
+     [
+      "f",
+      "cc5de19ee206432d"
+     ],
+     [
+      "t",
+      "digihan"
+     ],
+     [
+      "t",
+      "digihan-cancel"
+     ],
+     [
+      "alt",
+      "DigiHan: a seal cancelled by its owner"
+     ]
+    ],
+    "id": "9fbef6dc1644333a77b483ffe254fac34fc2852eade3604c7b45d7e92aca5b07",
+    "sig": "fe06ea76133e982fec13f4fa5ef552a7d361d687b2669a70339442171fd0a3e9b190ca62a12c1f648b35aa4d5638aa07ed01756128900e92167a7cc488c031d1"
+   }
+  },
+  "read": {
+   "owner_cancels": "cancellation",
+   "notary_cancels_registration": "cancellation",
+   "other_key_cancels": "cancellation",
+   "other_key_cancels_registration": "cancellation",
+   "owner_replaces": "replacement",
+   "other_key_replaces": "replacement",
+   "owner_cancels_wrong_f_tag": null,
+   "owner_cancels_tampered": null
+  },
+  "later": [
+   {
+    "name": "owner's cancellation, no time proof: cancelled",
+    "events": [
+     "owner_cancels",
+     "notary_cancels_registration",
+     "other_key_cancels",
+     "other_key_cancels_registration",
+     "owner_replaces",
+     "other_key_replaces",
+     "owner_cancels_wrong_f_tag",
+     "owner_cancels_tampered"
+    ],
+    "registry": false,
+    "decl": false,
+    "proven_before": null,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": {
+      "from": 1797196400,
+      "reason": "stolen",
+      "by": "owner",
+      "before": false
+     },
+     "registration": null,
+     "replaced_by": [
+      "4388cfebb8072e7cf04e3131cadb383e0d072b79485b6417acf4a02c950aaba5"
+     ]
+    }
+   },
+   {
+    "name": "owner's cancellation, a time proof before it: the stamp stands",
+    "events": [
+     "owner_cancels"
+    ],
+    "registry": false,
+    "decl": false,
+    "proven_before": 1797196399,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": {
+      "from": 1797196400,
+      "reason": "stolen",
+      "by": "owner",
+      "before": true
+     },
+     "registration": null,
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "a time proof at the cancellation's time is not before it",
+    "events": [
+     "owner_cancels"
+    ],
+    "registry": false,
+    "decl": false,
+    "proven_before": 1797196400,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": {
+      "from": 1797196400,
+      "reason": "stolen",
+      "by": "owner",
+      "before": false
+     },
+     "registration": null,
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "cancellations signed by another key, a bad f tag, a changed content: none counts",
+    "decl": true,
+    "registry": false,
+    "events": [
+     "other_key_cancels",
+     "other_key_cancels_registration",
+     "owner_cancels_wrong_f_tag",
+     "owner_cancels_tampered",
+     "other_key_replaces"
+    ],
+    "proven_before": null,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": null,
+     "registration": null,
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "the notary named in the declaration cancels the registration",
+    "events": [
+     "notary_cancels_registration"
+    ],
+    "registry": false,
+    "decl": true,
+    "proven_before": null,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": null,
+     "registration": {
+      "from": 1797300000,
+      "reason": "retired",
+      "by": "notary",
+      "before": false
+     },
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "a registration's cancellation without the declaration is not applied",
+    "events": [
+     "notary_cancels_registration"
+    ],
+    "registry": false,
+    "decl": false,
+    "proven_before": null,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": null,
+     "registration": null,
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "the registry's list: the registration (earliest from wins over the notary's)",
+    "events": [
+     "notary_cancels_registration"
+    ],
+    "registry": true,
+    "decl": true,
+    "proven_before": null,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "expect": {
+     "seal": null,
+     "registration": {
+      "from": 1797080000,
+      "reason": "other",
+      "by": "registry",
+      "before": false
+     },
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "the registry's list: a seal whose private key was lost",
+    "events": [],
+    "registry": true,
+    "decl": false,
+    "proven_before": null,
+    "doc_sha256": "58f6599b542d6a7e9b0bc099d5f08e3df79e8fea0a270d1ead486d7d2e516f5f",
+    "public_key": "97df8da5115db1795270f6bf9fcf9964b6f119b0f329bf030ca2ceb389cacc0a",
+    "expect": {
+     "seal": {
+      "from": 1797050000,
+      "reason": "lost",
+      "by": "registry",
+      "before": false
+     },
+     "registration": null,
+     "replaced_by": []
+    }
+   },
+   {
+    "name": "the new stamp is not replaced by its own notice",
+    "events": [
+     "owner_replaces"
+    ],
+    "registry": false,
+    "decl": false,
+    "proven_before": null,
+    "doc_sha256": "4388cfebb8072e7cf04e3131cadb383e0d072b79485b6417acf4a02c950aaba5",
+    "expect": {
+     "seal": null,
+     "registration": null,
+     "replaced_by": []
+    }
+   }
+  ]
+ }
+}

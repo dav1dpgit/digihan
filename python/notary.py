@@ -211,3 +211,151 @@ def check_notarized(cert, notary_pub, notary_ts, block_time=None, block_hash_at=
         problems.append("The notary's seal is older than the person's: the times are out of order.")
     out["ok"] = not problems
     return out
+
+
+def read_registry(ev, provider_hex):
+    """The registry's full content, or None: {notaries, cancelled}. Release 0.11.0: "cancelled" lists seals and
+    registrations the provider recorded as cancelled (SPEC.md 16.3)."""
+    n = verify_registry(ev, provider_hex)
+    if n is None:
+        return None
+    c = _json((ev.get("content") or "").encode()) or {}
+    cancelled = [e for e in (c.get("cancelled") or []) if isinstance(e, dict) and _hex(e.get("public_key") or "", 64)
+                 and isinstance(e.get("from"), int) and not isinstance(e.get("from"), bool)
+                 and (e.get("registration") is None or _hex(e.get("registration"), 64))]
+    return {"notaries": n, "cancelled": cancelled}
+
+
+# ---- release 0.11.0: the canonical JSON profile, digihan-canonical-json/1 (SPEC.md 15.1) ----
+CANONICAL = "digihan-canonical-json/1"
+
+
+def canonical(o):
+    """The exact bytes of a value in digihan-canonical-json/1: keys (ASCII) sorted at every level, no spaces, UTF-8 not
+    escaped, integers only. What DHS.canonical (web/sealer/dhseal.js) gives for the same value."""
+    def check(v):
+        if isinstance(v, bool) or v is None or isinstance(v, str):
+            if isinstance(v, str) and any(0xD800 <= ord(ch) <= 0xDFFF for ch in v):
+                raise ValueError(CANONICAL + ": a lone surrogate")
+            return
+        if isinstance(v, int):
+            if abs(v) > 2 ** 53 - 1:
+                raise ValueError(CANONICAL + ": integers from -(2^53 - 1) to 2^53 - 1 only")
+            return
+        if isinstance(v, list):
+            for x in v:
+                check(x)
+            return
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if not isinstance(k, str) or not k.isascii():
+                    raise ValueError(CANONICAL + ": ASCII keys only")
+                check(x)
+            return
+        raise ValueError(CANONICAL + ": integers only (no " + type(v).__name__ + ")")
+    check(o)
+    return json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+# ---- release 0.11.0: later notices, published after a stamp (SPEC.md sections 16 and 17) ----
+CANCEL, REPLACES = "digihan-cancel-v1", "digihan-replaces-v1"
+REASONS = ("lost", "stolen", "retired", "other")
+
+
+def cancellation_event(signer_hex, public_key, frm, reason="other", registration=None, at=None):
+    """The cancellation event to sign (as the pages make it)."""
+    t = at or int(time.time()); fp = dhsign.fingerprint(bytes.fromhex(public_key)).hex()
+    content = {"format": CANCEL, "public_key": public_key, "from": min(frm, t), "reason": reason if reason in REASONS else "other"}
+    if registration:
+        content["registration"] = registration
+    return {"pubkey": signer_hex, "created_at": t, "kind": 30078, "content": json.dumps(content, separators=(",", ":"), ensure_ascii=False),
+            "tags": [["d", f"digihan-cancel:{fp}:{t}" + (f":{registration[:16]}" if registration else "")], ["f", fp], ["t", "digihan"],
+                     ["t", "digihan-cancel"], ["alt", "DigiHan: a registered seal's registration cancelled by its notary" if registration
+                                               else "DigiHan: a seal cancelled by its owner"]]}
+
+
+def replacement_event(signer_hex, document_sha256, replaces, reason=None, at=None):
+    fp = dhsign.fingerprint(bytes.fromhex(signer_hex)).hex()
+    content = {"format": REPLACES, "document_sha256": document_sha256, "replaces": replaces}
+    if reason:
+        content["reason"] = reason
+    return {"pubkey": signer_hex, "created_at": at or int(time.time()), "kind": 30078, "content": json.dumps(content, separators=(",", ":"), ensure_ascii=False),
+            "tags": [["d", "digihan-replaces:" + document_sha256], ["f", fp], ["x", document_sha256]]
+            + [["replaces", r["document_sha256"]] for r in replaces]
+            + [["t", "digihan"], ["t", "digihan-replaces"], ["alt", "DigiHan: a stamp that replaces an earlier one"]]}
+
+
+def read_cancellation(ev):
+    try:
+        if not ev or ev.get("kind") != 30078 or not (dhsign.reg_tag(ev, "d") or "").startswith("digihan-cancel:") or not dhsign.check_registration(ev):
+            return None
+        c = _json((ev.get("content") or "").encode())
+        if not c or c.get("format") != CANCEL or not _hex(c.get("public_key") or "", 64) or not isinstance(c.get("from"), int) or isinstance(c.get("from"), bool):
+            return None
+        if dhsign.reg_tag(ev, "f") != dhsign.fingerprint(bytes.fromhex(c["public_key"])).hex():
+            return None
+        reg = c.get("registration")
+        if reg is not None and not _hex(reg, 64):
+            return None
+        return {"ev": ev, "by": ev["pubkey"], "public_key": c["public_key"], "from": min(c["from"], ev["created_at"]),
+                "reason": c.get("reason") if c.get("reason") in REASONS else "other", "registration": reg, "at": ev["created_at"]}
+    except Exception:
+        return None
+
+
+def read_replacement(ev):
+    try:
+        if not ev or ev.get("kind") != 30078 or not (dhsign.reg_tag(ev, "d") or "").startswith("digihan-replaces:") or not dhsign.check_registration(ev):
+            return None
+        c = _json((ev.get("content") or "").encode())
+        if not c or c.get("format") != REPLACES or not _hex(c.get("document_sha256") or "", 64) or not isinstance(c.get("replaces"), list):
+            return None
+        if dhsign.reg_tag(ev, "d") != "digihan-replaces:" + c["document_sha256"] or dhsign.reg_tag(ev, "f") != dhsign.fingerprint(bytes.fromhex(ev["pubkey"])).hex():
+            return None
+        old = [{"sha": r["document_sha256"], "name": r["name"][:200] if isinstance(r.get("name"), str) else None,
+                "payload": r.get("payload") if _hex(r.get("payload") or "", 156) else None}
+               for r in c["replaces"] if isinstance(r, dict) and _hex(r.get("document_sha256") or "", 64) and r["document_sha256"] != c["document_sha256"]]
+        if not old:
+            return None
+        return {"ev": ev, "by": ev["pubkey"], "document": c["document_sha256"], "replaces": old,
+                "reason": c["reason"][:300] if isinstance(c.get("reason"), str) else None, "at": ev["created_at"]}
+    except Exception:
+        return None
+
+
+def later_notices(pub, doc_sha, decl=None, proven_before=None, events=(), registry_cancelled=None):
+    """What the later notices say about one stamp (as notary.js laterNotices): {seal, registration, replaced_by}."""
+    out, seal_c, reg_c = {"seal": None, "registration": None, "replaced_by": []}, [], []
+    d = _json(decl) if decl else None
+    decl_sha = dhsign.sha256(decl).hex() if decl else None
+    notary_pub = (d.get("notary") or {}).get("public_key") if d else None
+    for ev in events or ():
+        c = read_cancellation(ev)
+        if c:
+            if c["public_key"] != pub:
+                continue
+            if not c["registration"] and c["by"] == pub:
+                seal_c.append({"from": c["from"], "reason": c["reason"], "by": "owner"})
+            elif c["registration"] and decl_sha and c["registration"] == decl_sha and c["by"] == notary_pub:
+                reg_c.append({"from": c["from"], "reason": c["reason"], "by": "notary"})
+            continue
+        r = read_replacement(ev)
+        if r and r["by"] == pub and doc_sha and r["document"] != doc_sha and any(x["sha"] == doc_sha for x in r["replaces"]) \
+                and not any(x["document"] == r["document"] for x in out["replaced_by"]):
+            out["replaced_by"].append({"document": r["document"], "at": r["at"], "reason": r["reason"]})
+    for e in registry_cancelled or ():
+        if not isinstance(e, dict) or e.get("public_key") != pub or not isinstance(e.get("from"), int) or isinstance(e.get("from"), bool):
+            continue
+        why = e.get("reason") if e.get("reason") in REASONS else "other"
+        if e.get("registration"):
+            if decl_sha and e["registration"] == decl_sha:
+                reg_c.append({"from": e["from"], "reason": why, "by": "registry"})
+        else:
+            seal_c.append({"from": e["from"], "reason": why, "by": "registry"})
+    for key, lst in (("seal", seal_c), ("registration", reg_c)):
+        if lst:
+            f = min(lst, key=lambda x: x["from"])
+            f["before"] = proven_before is not None and proven_before < f["from"]
+            out[key] = f
+    out["replaced_by"].sort(key=lambda x: x["at"])
+    return out

@@ -1,4 +1,5 @@
-// DigiHan registered seals and notarized documents (release 0.8.0). SPEC.md section 15.
+// DigiHan registered seals and notarized documents (release 0.8.0), SPEC.md section 15; cancellations and replacements
+// (release 0.11.0), sections 16 and 17.
 //
 // A registered seal is an ordinary seal with the notary's ring around it: an ordinary 78-byte payload in which the
 // notary's private key signs the person's declaration file (digihan-declaration-v1). checkRegistration checks that
@@ -139,6 +140,95 @@ const DHR = (() => {
     return out;
   }
 
-  return { isDeclaration, isCertificate, challengeMessage, checkRegistration, verifyRegistry, notaryStatus, checkNotarized };
+  // The registry's full content, or null: {notaries, cancelled}. Release 0.11.0: "cancelled" lists seals and
+  // registrations the provider recorded as cancelled (SPEC.md 16.3); nobody but the provider can remove them.
+  async function readRegistry(ev, providerPubHex) {
+    const n = await verifyRegistry(ev, providerPubHex); if (!n) return null;
+    const c = json(te.encode(ev.content || ""));
+    const cancelled = (Array.isArray(c.cancelled) ? c.cancelled : []).filter(e => e && isHex(e.public_key || "", 64) && Number.isSafeInteger(e.from)
+      && (e.registration === undefined || e.registration === null || isHex(e.registration, 64)));
+    return { notaries: n, cancelled };
+  }
+
+  // ---- release 0.11.0: later notices, published after a stamp (SPEC.md sections 16 and 17) ----
+  // A cancellation: the seal's own private key says "do not trust this seal from this time"; or the notary named in a
+  // registration says "this registration no longer holds from this time". A replacement: the seal's own private key
+  // says "this document replaces an earlier document I stamped". Both are Nostr events (kind 30078) with the seal's
+  // public key id in an "f" tag, so a reader finds them with one request to the relays.
+  const CANCEL = "digihan-cancel-v1", REPLACES = "digihan-replaces-v1", REASONS = ["lost", "stolen", "retired", "other"];
+  const now = () => Math.floor(Date.now() / 1000);
+  async function cancellationEvent(signerHex, o, at) {      // the event to sign; o: {public_key, from, reason, registration}
+    const t = at || now(), fp = await V.fingerprint(V.unhex(o.public_key));
+    const content = { format: CANCEL, public_key: o.public_key, from: Math.min(o.from, t), reason: REASONS.includes(o.reason) ? o.reason : "other" };
+    if (o.registration) content.registration = o.registration;
+    return { pubkey: signerHex, created_at: t, kind: 30078, content: JSON.stringify(content),
+      tags: [["d", "digihan-cancel:" + fp + ":" + t + (o.registration ? ":" + o.registration.slice(0, 16) : "")], ["f", fp], ["t", "digihan"], ["t", "digihan-cancel"],
+             ["alt", o.registration ? "DigiHan: a registered seal's registration cancelled by its notary" : "DigiHan: a seal cancelled by its owner"]] };
+  }
+  async function replacementEvent(signerHex, o, at) {       // o: {document_sha256, replaces: [{document_sha256, name, payload}], reason}
+    const fp = await V.fingerprint(V.unhex(signerHex)), content = { format: REPLACES, document_sha256: o.document_sha256, replaces: o.replaces };
+    if (o.reason) content.reason = o.reason;
+    return { pubkey: signerHex, created_at: at || now(), kind: 30078, content: JSON.stringify(content),
+      tags: [["d", "digihan-replaces:" + o.document_sha256], ["f", fp], ["x", o.document_sha256], ...o.replaces.map(r => ["replaces", r.document_sha256]),
+             ["t", "digihan"], ["t", "digihan-replaces"], ["alt", "DigiHan: a stamp that replaces an earlier one"]] };
+  }
+  async function readCancellation(ev) {                     // its parts after its own checks, or null
+    try {
+      if (!ev || ev.kind !== 30078 || !/^digihan-cancel:/.test(V.tag(ev, "d") || "") || !(await V.eventValid(ev))) return null;
+      const c = json(te.encode(ev.content || ""));
+      if (!c || c.format !== CANCEL || !isHex(c.public_key || "", 64) || !Number.isSafeInteger(c.from)) return null;
+      if (V.tag(ev, "f") !== await V.fingerprint(V.unhex(c.public_key))) return null;
+      if (c.registration !== undefined && c.registration !== null && !isHex(c.registration, 64)) return null;
+      return { ev, by: ev.pubkey, publicKey: c.public_key, from: Math.min(c.from, ev.created_at), reason: REASONS.includes(c.reason) ? c.reason : "other",
+               registration: c.registration || null, at: ev.created_at };
+    } catch (e) { return null; }
+  }
+  async function readReplacement(ev) {
+    try {
+      if (!ev || ev.kind !== 30078 || !/^digihan-replaces:/.test(V.tag(ev, "d") || "") || !(await V.eventValid(ev))) return null;
+      const c = json(te.encode(ev.content || ""));
+      if (!c || c.format !== REPLACES || !isHex(c.document_sha256 || "", 64) || !Array.isArray(c.replaces)) return null;
+      if (V.tag(ev, "d") !== "digihan-replaces:" + c.document_sha256 || V.tag(ev, "f") !== await V.fingerprint(V.unhex(ev.pubkey))) return null;
+      const old = c.replaces.filter(r => r && isHex(r.document_sha256 || "", 64) && r.document_sha256 !== c.document_sha256)
+        .map(r => ({ sha: r.document_sha256, name: typeof r.name === "string" ? r.name.slice(0, 200) : null, payload: isHex(r.payload || "", 156) ? r.payload : null }));
+      if (!old.length) return null;
+      return { ev, by: ev.pubkey, document: c.document_sha256, replaces: old, reason: typeof c.reason === "string" ? c.reason.slice(0, 300) : null, at: ev.created_at };
+    } catch (e) { return null; }
+  }
+  // What the later notices say about one stamp. o: {pub (hex), docSha (hex), decl (the registration's declaration bytes,
+  // or null), provenBefore (the time of the Bitcoin block an OpenTimestamps proof puts the seal before, or null),
+  // events (found on the relays or given), registryCancelled (the registry's "cancelled", or null)}.
+  // -> {seal, registration, replacedBy}: seal and registration are null or {from, reason, by: "owner" | "notary" |
+  // "registry", before}, the earliest one; before: the stamp is proven made before it. replacedBy: [{document, at, reason}].
+  async function laterNotices(o) {
+    const out = { seal: null, registration: null, replacedBy: [] }, sealC = [], regC = [];
+    const d = o.decl ? json(o.decl) : null, declSha = o.decl ? V.hex(await V.sha256(o.decl)) : null, notaryPub = d && d.notary ? d.notary.public_key : null;
+    for (const ev of o.events || []) {
+      const c = await readCancellation(ev);
+      if (c) {
+        if (c.publicKey !== o.pub) continue;
+        if (!c.registration && c.by === o.pub) sealC.push({ from: c.from, reason: c.reason, by: "owner", at: c.at });
+        else if (c.registration && declSha && c.registration === declSha && c.by === notaryPub) regC.push({ from: c.from, reason: c.reason, by: "notary", at: c.at });
+        continue;
+      }
+      const r = await readReplacement(ev);
+      if (r && r.by === o.pub && o.docSha && r.document !== o.docSha && r.replaces.some(x => x.sha === o.docSha)
+          && !out.replacedBy.some(x => x.document === r.document)) out.replacedBy.push({ document: r.document, at: r.at, reason: r.reason });
+    }
+    for (const e of o.registryCancelled || []) {
+      if (!e || e.public_key !== o.pub || !Number.isSafeInteger(e.from)) continue;
+      if (e.registration) { if (declSha && e.registration === declSha) regC.push({ from: e.from, reason: REASONS.includes(e.reason) ? e.reason : "other", by: "registry" }); }
+      else sealC.push({ from: e.from, reason: REASONS.includes(e.reason) ? e.reason : "other", by: "registry" });
+    }
+    const first = l => l.reduce((a, b) => (!a || b.from < a.from ? b : a), null);
+    const before = f => Number.isFinite(o.provenBefore) && o.provenBefore < f;
+    out.seal = first(sealC); if (out.seal) out.seal.before = before(out.seal.from);
+    out.registration = first(regC); if (out.registration) out.registration.before = before(out.registration.from);
+    out.replacedBy.sort((a, b) => a.at - b.at);
+    return out;
+  }
+
+  return { isDeclaration, isCertificate, challengeMessage, checkRegistration, verifyRegistry, readRegistry, notaryStatus, checkNotarized,
+           cancellationEvent, replacementEvent, readCancellation, readReplacement, laterNotices, REASONS };
 })();
 if (typeof module !== "undefined" && module.exports) module.exports = DHR;

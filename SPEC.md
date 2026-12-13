@@ -4,7 +4,8 @@ Status: **frozen**. Payload versions 1 and 2. v0.5 adds payload version 2, the *
 6.2): the same ring, with the signature made over a Nostr event, so any Nostr signer app can make it.
 Every v0.4 seal is a valid v0.5 seal. v0.4 added time proofs (section 11) to v0.3. Section 13 (2026-11-25) adds optional
 public records and public copies; section 14 (2026-11-26) says how a reader shows who signed, with an optional name
-confirmed by the signer's own domain. Neither changes anything in the ring. This document is placed in the public domain (CC0 1.0);
+confirmed by the signer's own domain. Sections 15 to 17 (releases 0.8.0 to 0.11.0) add registered seals, notarized
+documents, cancellations and replacements. None of these changes anything in the ring. This document is placed in the public domain (CC0 1.0);
 anyone may implement it without asking. The reference code in this repository is Apache-2.0.
 
 A DigiHan seal is a round (or square) printed or on-screen mark. Its outer ring of dots carries a
@@ -322,7 +323,9 @@ the seal is shown as unknown (also section 1 and section 8, step 9). The format 
 (release 0.8.0): registered seals and notarized documents (section 15), and the rule that a verifier reads a PDF's
 own objects only (section 8); the ring, payload and signatures are unchanged. Added 2026-12-13 (release 0.9.0): the
 reference pages for registering a seal and notarizing a document (15.6), and a registered seal on a notarized record
-(15.5).
+(15.5). Added 2026-12-13 (release 0.11.0): cancelling a seal or a registration (section 16, including the registry's
+`cancelled` list) and replacing a stamp (section 17); the canonical JSON profile named `digihan-canonical-json/1`
+(15.1), with the same bytes as before. The ring, payload and signatures are unchanged.
 
 **v0.4 (from v0.3).** Flag bit 0 defined: anchored seals, "made no earlier than block A" (section 11.1).
 OpenTimestamps proofs over the payload, "existed no later than block B" (section 11.2). Block data from a
@@ -505,8 +508,23 @@ Neither tells a reader who is a notary. That comes only from outside the files (
 
 ### 15.1 The declaration file
 
-The registration is a file, `digihan-declaration.json`: canonical JSON (keys sorted at every level, no spaces:
-separators `,` and `:`, UTF-8 not escaped) with these fields:
+The registration is a file, `digihan-declaration.json`, in the canonical JSON profile `digihan-canonical-json/1`
+(named in release 0.11.0; the bytes are the same as before):
+
+* one JSON value, UTF-8, with no byte order mark and no whitespace between tokens (separators `,` and `:`);
+* object keys are ASCII and sorted by byte value, at every level, including objects inside arrays; no key twice;
+* numbers are integers from −(2^53 − 1) to 2^53 − 1, written in decimal with no sign for positive values, no
+  leading zeros, no fraction and no exponent;
+* strings are written as UTF-8, not escaped, except `"` as `\"`, `\` as `\\`, and U+0000 to U+001F: U+0008 `\b`,
+  U+0009 `\t`, U+000A `\n`, U+000C `\f`, U+000D `\r`, the others `\u00xx` (lowercase hex); a string MUST NOT hold a
+  lone surrogate;
+* `true`, `false` and `null` as written.
+
+This is what `JSON.stringify` writes for such a value once its keys are sorted, and what Python's
+`json.dumps(o, sort_keys=True, separators=(",", ":"), ensure_ascii=False)` writes. A file that is signed by its exact
+bytes MUST be in this profile; a reader checks the bytes it has and does not re-encode them. The reference code is
+`DHS.canonical` (`web/sealer/dhseal.js`) and `notary.canonical` (`python/notary.py`); test vectors are in
+`tests/vectors`. The declaration's fields:
 
 | Field | Value |
 |---|---|
@@ -557,7 +575,8 @@ A reader MAY present a ring or a certificate as a notary's only when the notary'
 1. on the **public registry of notaries**: a Nostr event, kind 30078, `d` tag `digihan-notaries`, signed by the
    provider's public key, content `{"format": "digihan-notaries-v1", "notaries": [...]}`; each entry has
    `public_key`, and MAY have `name`, `commission`, `jurisdiction`, `enrolled` (a date), `commission_expires` (a
-   date) and `status` (`"suspended"` entries do not count). The provider's public key is not published yet. The
+   date) and `status` (`"suspended"` entries do not count); from release 0.11.0 the content MAY also hold
+   `cancelled` (16.3). The provider's public key is not published yet. The
    provider publishes the signed event to Nostr relays and MAY also put the same event, as JSON, on a website
    (`notaries.json` on digihan.org); a reader takes the newest event with a valid signature from either, since neither
    the site nor a relay can change it. The reference provider's page is `web/sealer/notaries.html` (release 0.10.0);
@@ -633,3 +652,110 @@ in a corner) shows the plain seal.
 The notary's page makes the certificate (15.5): one page, drawn as a picture so a name in any script shows as written,
 with the record and `digihan-certificate.json` attached; the stamping page then stamps it with the notary's seal.
 
+## 16. Cancelling a seal or a registration (release 0.11.0)
+
+A seal's private key can be lost, stolen or exposed, or its owner can stop using it. A **cancellation** tells readers
+not to trust stamps made with that seal from a stated time. It does not change any stamp or any seal: a reader that
+knows of it reports it. The reference code is `web/scanner/notary.js` (`cancellationEvent`, `readCancellation`,
+`laterNotices`) and `python/notary.py`.
+
+### 16.1 The seal's owner cancels the seal
+
+An addressable Nostr event, signed by the seal's own private key:
+
+```
+kind       30078
+created_at the time it was signed
+tags       ["d", "digihan-cancel:" + key id + ":" + dec(created_at)]
+           ["f", key id]                                  hex(SHA-256(public key)[0:8]), as in section 7
+           ["t", "digihan"]
+           ["t", "digihan-cancel"]
+           ["alt", "DigiHan: a seal cancelled by its owner"]
+content    JSON (any layout) with these fields:
+           {"format": "digihan-cancel-v1", "public_key": <64 hex>, "from": <Unix seconds>,
+            "reason": "lost" | "stolen" | "retired" | "other"}
+```
+
+* `public_key` is the seal's public key, and the `f` tag its key id. For a cancellation of the seal itself, the event's
+  `pubkey` MUST be `public_key`.
+* `from` is the time from which stamps are not to be trusted. It MAY be earlier than `created_at` (the private key
+  may have been exposed before it was noticed) and MUST NOT be later; a reader takes the smaller of `from` and
+  `created_at`. A reason a reader does not know counts as `"other"`.
+* The owner sends it to the relays the registration uses (section 7) and SHOULD keep it as a file
+  (`digihan-cancel-<key id>.json`), to give to anyone who checks the owner's stamps. The reference stamping page keeps
+  it with the seal (the private key file's `cancelled` field: `{from, reason, at, event}`) and stamps no more with it.
+
+### 16.2 The notary cancels a registration
+
+The notary named in a declaration (15.1) can cancel that registration: the same event, signed by the notary's private
+key, with `"registration"` in the content: the declaration file's SHA-256 (64 hex), and its first 16 hex digits after
+the `d` tag's time (`"digihan-cancel:" + key id + ":" + dec(created_at) + ":" + first 16 hex digits`). `public_key` and
+the `f` tag are the registered seal's. Its `alt` is `"DigiHan: a registered seal's registration cancelled by its
+notary"`. It counts only when its `pubkey` is the declaration's `notary.public_key`. It cancels the registration, not
+the seal: from `from`, a reader no longer shows the seal's stamps as registered.
+
+### 16.3 Cancelled on the registry
+
+A seal whose private key is lost with every copy cannot be cancelled by its owner. The provider of the registry of
+notaries (15.4) can list it: the registry's content MAY hold `"cancelled": [...]`, each entry
+`{"public_key": <64 hex>, "from": <Unix seconds>, "reason": ..., "registration": <64 hex, OPTIONAL>}`. Without
+`registration` the entry cancels the seal; with it, only the registration whose declaration has that SHA-256. The
+registry is signed by the provider's private key, so neither the seal's private key nor a relay can remove an entry.
+
+### 16.4 What a reader does
+
+* With a stamp's public key and key id known, the reader asks the relays for
+  `{"kinds": [30078], "#f": ["<key id>"], "#t": ["digihan-cancel", "digihan-replaces"]}`, and takes cancellations
+  from files its user gives it (a cancellation file, or one attached to the stamped file) and from the registry.
+* It keeps only events with a valid signature and a `d` tag, `format`, `f` tag and `public_key` that agree, and only
+  those by a signer allowed above. Of several, the earliest `from` counts.
+* A cancelled seal's stamp counts only when an OpenTimestamps proof (11.2) puts the seal in a Bitcoin block whose
+  time is earlier than `from`. A time the seal states, or a block anchor (11.1), proves nothing here: whoever holds
+  the private key can state any time, and an anchor shows only "no earlier than". Otherwise the reader MUST say the
+  seal was cancelled and MUST NOT show the stamp as valid without saying so.
+* A cancelled registration: the seal's signature is unaffected; from `from` (with the same OpenTimestamps rule) the
+  reader MUST NOT show the seal as registered without saying the registration was cancelled.
+* A reader that found no relay answering cannot know there is no cancellation, and SHOULD say it looked and where.
+
+### 16.5 Limits
+
+* Anyone holding the private key can sign a cancellation, including a thief; a cancellation can only take trust
+  away, so that does no harm beyond what holding the key already allows.
+* A relay may drop an event, and the same private key can ask relays to delete it (NIP-09): a thief could try to have
+  the owner's cancellation deleted. The owner SHOULD keep the file and give it out; a reader SHOULD keep cancellations
+  it has seen; the registry's list (16.3) cannot be deleted that way.
+* Notices carry the `f` tag. A reader looking up a key's registration by key id (section 7) SHOULD not let many
+  notices crowd it out: it can raise its limit, or page back with `until`.
+
+## 17. Replacing a stamp (release 0.11.0)
+
+A signer who stamps a corrected document can say that it replaces an earlier one, stamped with the same seal. A
+**replacement notice** is a Nostr event signed by the seal's private key:
+
+```
+kind       30078
+created_at the time it was signed
+tags       ["d", "digihan-replaces:" + hex(new document's SHA-256)]
+           ["f", key id]
+           ["x", hex(new document's SHA-256)]
+           ["replaces", hex(earlier document's SHA-256)]          one per earlier document
+           ["t", "digihan"]
+           ["t", "digihan-replaces"]
+           ["alt", "DigiHan: a stamp that replaces an earlier one"]
+content    {"format": "digihan-replaces-v1", "document_sha256": <64 hex>,
+            "replaces": [{"document_sha256": <64 hex>, "name": <the earlier original's file name>, "payload": <the earlier
+            seal's 156 hex>}], "reason": <text, OPTIONAL>}
+```
+
+* The new stamp carries the notice as an attached file, `digihan-replaces.json` (in the stamped PDF, and inside the
+  stamped picture), and the signer MAY publish it to the relays (16.4's filter finds it). The stamping page's cover
+  sheet says so in one line.
+* A notice counts only when its `pubkey` is the public key of the stamp it names, and its `d` and `f` tags agree with
+  its content. An earlier document equal to `document_sha256` is ignored.
+* A reader checking the **new** stamp, with the notice attached and `document_sha256` its original's SHA-256, says the
+  stamp replaces the earlier document (by name and SHA-256).
+* A reader checking the **earlier** stamp, finding a notice that lists its original's SHA-256, MUST say that a later
+  stamp replaces it, with the later document's SHA-256 and the notice's time. The earlier stamp's signature stays
+  valid: a replacement is the signer's statement, not a cancellation.
+* Before stamping, the reference stamping page checks the earlier stamped file: its seal is this seal and its
+  signature is valid over the original inside it.

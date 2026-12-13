@@ -162,6 +162,31 @@ From release 0.10.0 the provider who enrolls notaries signs the public registry 
 both and takes the newest list the provider's public key signed. Until that public key is set in the scanner, only the
 examples on digihan.org's sample list show as notaries.
 
+## Cancel a seal, replace a stamp (release 0.11.0)
+
+* **Cancel a seal.** If a seal's private key is lost, stolen or exposed, or you stop using the seal, "Cancel this
+  seal…" on the stamping page signs a cancellation with the seal's own private key: do not trust its stamps from a
+  time you choose. It goes to the Nostr relays and can be saved as a file. The scanner then shows the seal's stamps
+  as cancelled, unless a Bitcoin time proof (OpenTimestamps) shows a stamp was made before that time. The page keeps
+  the cancellation with the seal and stamps no more with it.
+* **Cancel a registration.** The notary who registered a seal can cancel that registration on "Registered seal
+  (Jitsuin)": the seal's stamps are then no longer shown as registered from that time. The provider of the registry
+  of notaries can also list cancelled seals and registrations, for an owner who lost every copy of a private key.
+* **Replace a stamp.** "This replaces an earlier stamp…" on the stamping page adds a replacement notice to the new
+  stamp, signed with the same seal: the earlier stamped file is checked first. A scanner checking the new stamp
+  says what it replaces; one checking the earlier stamp, with the notice from the relays or given as a file, says a
+  later stamp replaces it.
+
+SPEC.md sections 16 and 17. `verify_pdf.py` reads the same notices, given with `--notice`.
+
+## For builders
+
+DigiHan's format is public domain, and the reference code is Apache-2.0: anyone may build a reader or a signer.
+`tests/vectors` holds test vectors (`vectors.json`): test keys, the canonical JSON profile
+(`digihan-canonical-json/1`), payloads of both versions with and without a Bitcoin block, the registry of notaries,
+cancellations and replacements, each with the outcome the reference code gives. `run_vectors.py` and `run_vectors.js`
+check the two reference implementations against them on every push. The page digihan.org/builders says where to start.
+
 ## Stamp and check PDFs (Python 3.10+)
 
 ```
@@ -180,6 +205,7 @@ python sign_pdf.py ../some.pdf sealed --key key_alice --anchor auto --stamp
 python timestamp.py upgrade sealed/some_seal_payload.bin.ots          # a few hours later
 python timestamp.py attach sealed/some_sealed.pdf sealed/some_seal_payload.bin.ots
 python verify_pdf.py sealed/some_sealed_timestamped.pdf
+python verify_pdf.py sealed/some_sealed.pdf --notice cancellation.json   # 0.11.0: a cancellation or replacement notice
 ```
 
 * `make_key.py` makes `key_alice/`: `keyfile.json` (your private key, encrypted with your password),
@@ -205,7 +231,8 @@ web/scanner/         the phone scanner: index.html, digihan.js (reads rings), ve
 web/sealer/          the stamping page: index.html, dhseal.js (draws rings, signs, private key files),
                      nostrsign.js (Nostr signers), publish.js (public records, Blossom copies, the signer's
                      name in the profile), vendor/
-tests/               camera-stress, screenshot and seal-inside-a-seal rigs for the phone decoder
+tests/               camera-stress, screenshot and seal-inside-a-seal rigs for the phone decoder; fixtures (pagecheck,
+                     notary); test vectors for builders (vectors)
 ```
 
 ## Tests
@@ -221,6 +248,8 @@ node web/sealer/publish.test.js         # public records, Blossom uploads, the p
 node web/sealer/name.test.js            # the signer's name: reading the profile, asking the domain, publishing it
 node web/scanner/pagecheck.test.js      # the pages, picture and attached files a stamped file shows, against the signed file
 node web/scanner/notary.test.js         # registered seals (the notary's ring) and notarized documents
+python tests/vectors/run_vectors.py     # the test vectors, against the Python code
+node tests/vectors/run_vectors.js       # the test vectors, against the browser code
 cd tests && python make_frames.py && node decode_frames.js          # 220 camera-damaged frames
 cd tests && python make_screens.py && node decode_frames.js photo screens   # 60 phone screenshots
 cd tests && python make_nested.py && node decode_frames.js photo nested     # 150 seals inside seals

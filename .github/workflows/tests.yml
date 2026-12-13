@@ -26,6 +26,8 @@ jobs:
         run: python -m pytest -q tests
       - name: Phone tests (signatures, time proofs, public records)
         run: node web/scanner/verify.test.js && node web/scanner/ots.test.js && node web/sealer/dhseal.test.js && node web/sealer/nostrsign.test.js && node web/sealer/publish.test.js && node web/sealer/name.test.js && node web/scanner/pagecheck.test.js && node web/scanner/notary.test.js
+      - name: Test vectors (SPEC.md; tests/vectors)
+        run: python tests/vectors/run_vectors.py && node tests/vectors/run_vectors.js
       - name: Phone decoder on 60 screenshots (photo path)
         working-directory: tests
         run: python make_screens.py && node decode_frames.js photo screens | tee screens.txt && grep -q "TOTAL.*60/60" screens.txt

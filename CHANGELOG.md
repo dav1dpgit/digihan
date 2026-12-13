@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.11.0 (2026-12-13): cancelling a seal, replacing a stamp, and test vectors
+
+* Cancelling a seal (SPEC.md section 16). Stamping page v35: "Cancel this seal…" signs a cancellation (a Nostr event,
+  `digihan-cancel-v1`) with the seal's own private key: why (a copy of the private key lost; stolen or exposed; no
+  longer used; other) and the time from which its stamps are not to be trusted (now or earlier). A private key on the
+  device asks for its password, a Nostr signer is asked, and a private key kept elsewhere signs a code. The
+  cancellation is sent to the relays, can be saved as a file and sent again, and is kept with the seal (and in its
+  private key file); the page then stamps no more with it, and finds a cancellation made on another device on the
+  relays.
+* Cancelling a registration: on "Registered seal (Jitsuin)" (v3), the notary named in a declaration cancels that
+  registration, from the declaration file or a PDF stamped with the registered seal. The registry of notaries page
+  (v2) lists cancelled seals and registrations in the signed registry (`cancelled`), for an owner who lost every copy
+  of a private key; no relay and no private key but the provider's can remove them.
+* Replacing a stamp (SPEC.md section 17). Stamping page v35: "This replaces an earlier stamp…" reads the earlier
+  stamped PDF or stamped picture, checks that its seal is this seal and valid over the original inside it, and adds a
+  replacement notice (`digihan-replaces-v1`, signed with the same private key) to the new stamp: attached as
+  `digihan-replaces.json` to the stamped PDF and inside the stamped picture, with a line on the cover sheet, and sent
+  to the relays unless unticked. A seal that signs by code cannot add it (one code at a time).
+* Scanner v40: asks the relays for a seal's notices by its public key id, and reads them from the stamped file, from
+  files loaded with "Check against a document…" and from the registry. "This seal was CANCELLED" (red) unless an
+  OpenTimestamps proof puts the stamp in a block mined before the cancellation; "registration CANCELLED" and "REPLACED
+  by a later stamp" (amber); "This stamp replaces …" on the new stamp. When no relay answers, it says so.
+* `verify_pdf.py`: `--notice FILE` (cancellations and replacement notices), the registry's `cancelled` list, the
+  replacement notice attached to a stamp; exit 2 for a cancelled seal, a cancelled registration or a replaced stamp.
+  `notary.py` and `notary.js`: the notices, made and read the same way, byte for byte.
+* The canonical JSON profile is named `digihan-canonical-json/1` (SPEC.md 15.1), written out in full; the bytes are
+  unchanged. `DHS.canonical` and the new `notary.canonical` refuse values outside it (fractions, integers beyond
+  2^53 - 1, keys that are not ASCII, lone surrogates); `DHS.canonical` now also sorts objects inside arrays.
+* "For builders" is in the menu of every page (stamping page v35, Register a seal v3, registry of notaries v2), before
+  "Source code"; on digihan.org it opens a page on building with the format.
+* Test vectors for builders (`tests/vectors`): published test keys, the canonical JSON profile, five payloads, the
+  registry, notices and what they mean for a stamp; checked against the Python and the browser code on every push
+  (`run_vectors.py`, `run_vectors.js`), and remade byte for byte by `make_vectors.py`.
+
 ## v0.10.0 (2026-12-13): the public registry of notaries, and the menu item
 
 * New page, the public registry of notaries (`web/sealer/notaries.html`, v1), for the provider who enrolls notaries:

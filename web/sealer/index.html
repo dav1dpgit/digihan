@@ -74,6 +74,7 @@ label.field select { display: block; margin-top: 4px; font: inherit; color: var(
 #overlayAngle { accent-color: var(--vermillion); }                          /* v20: the seal's angle */
 .range-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--sumi-soft); }
 .overlay-prev { display: block; max-width: 100%; max-height: 320px; margin-top: 12px; border-radius: 8px; border: 1px solid var(--rule); }
+input[type=datetime-local] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); max-width: 100%; }   /* v35 */
 input[type=text], input[type=password] { font: 16px var(--text); padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); }
 input:focus-visible, button:focus-visible { outline: 2px solid var(--vermillion); outline-offset: 2px; }
 button { font: 600 14px var(--text); border-radius: 8px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--rule); background: #fff; color: var(--sumi); }
@@ -115,6 +116,8 @@ label.field small { display: block; margin-top: 4px; color: var(--sumi-soft); }
 .seal-item span { font: 11px/1.2 var(--mono); color: var(--sumi-soft); }
 .seal-item[aria-pressed="true"] { border-color: var(--vermillion); box-shadow: inset 0 0 0 1px var(--vermillion); }
 .seal-item[aria-pressed="true"] span { color: var(--vermillion); font-weight: 600; }
+.seal-item.cancelled img { opacity: .45; filter: grayscale(1); }
+.seal-item.cancelled span { text-decoration: line-through; }
 /* v8: the key on this device */
 .device { margin: 12px 0 4px; padding: 10px 12px; border-radius: 8px; background: rgba(35,32,29,.04); font-size: 13.5px; }
 .device b { display: block; font-weight: 600; margin-bottom: 2px; }
@@ -178,6 +181,7 @@ html { scrollbar-gutter: stable; }
     <a href="seal" aria-current="page"><b>Stamp a document</b></a>
     <a href="register"><b>Registered seal (Jitsuin)</b></a>
     <a href="scan"><b>Open scanner</b></a>
+    <a href="builders"><b>For builders</b></a>
     <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
   </nav>
 </div>
@@ -277,6 +281,21 @@ html { scrollbar-gutter: stable; }
     </div>
     <div class="row"><button id="saveKey">Save private key file</button>
       <button id="forgetKey">Erase from this device</button></div>
+    <div class="msg bad hide" id="cancelledNote"></div>
+    <div class="row hide" id="cancelledRow"><a class="download" id="cancelledDl" download>Save the cancellation</a><button id="cancelResend">Send it to the relays again</button></div>
+    <div class="row" id="cancelRow"><button class="link" id="cancelBtn">Cancel this seal…</button></div>
+    <div id="cancelBox" class="sub hide">
+      <p class="note">If its private key was lost, stolen or exposed, or you no longer use the seal. Every scanner is then told not to trust stamps made with this seal from the time you choose; stamps a Bitcoin time proof shows were made earlier stay valid. The cancellation goes to the Nostr relays, and you can save it as a file to give to anyone who checks your stamps. It cannot be undone.</p>
+      <label class="field">Why <select id="cancelWhy"><option value="stolen">The private key was stolen or exposed</option><option value="lost">A copy of the private key file was lost</option><option value="retired">I no longer use this seal</option><option value="other">Other</option></select></label>
+      <label class="field">Not to be trusted from <input type="datetime-local" id="cancelFrom"><small>Now, or earlier if the private key may have been exposed before then.</small></label>
+      <label class="field" id="cancelPwField">Private key password <input type="password" id="cancelPw" autocomplete="current-password"></label>
+      <div id="cancelCodeBox" class="hide"><p class="note">Sign this code with this seal's private key, kept elsewhere (with the DigiHan Python tools: <span class="mono">python sign_hash.py CODE --key YOUR_KEY</span>), then paste the signature. Or cancel the seal on the device that keeps its private key.</p>
+        <div class="code mono copy" id="cancelCode" title="tap to copy"></div>
+        <label class="field">The signature (128 characters) <input type="text" id="cancelSig" autocomplete="off" spellcheck="false" autocapitalize="off"></label></div>
+      <label class="check"><input type="checkbox" id="cancelSure"><span>I understand that a cancellation cannot be undone</span></label>
+      <div class="row"><button class="primary" id="cancelGo">Cancel this seal</button></div>
+    </div>
+    <div class="msg hide" id="cancelMsg"></div>
     <div class="row"><button id="newSeal">Make another seal</button>
       <button class="link" id="openKeyBtn2">Open a private key file…</button></div>
     <div class="row hide" id="remoteRow"><button id="remoteBtn">Sign for another device…</button></div>
@@ -311,6 +330,14 @@ html { scrollbar-gutter: stable; }
     <label class="field" id="cornerField">Corner <select id="overlayCorner"><option value="br">Bottom right</option><option value="bl">Bottom left</option><option value="tr">Top right</option><option value="tl">Top left</option></select></label>
     <label class="field" id="angleField">Seal angle: <b id="angleOut">0°</b><input type="range" id="overlayAngle" min="-15" max="15" step="1" value="0" aria-describedby="angleHelp"><small id="angleHelp" class="range-ends"><span>−15° (anticlockwise)</span><span>+15° (clockwise)</span></small></label>
     <label class="check"><input type="checkbox" id="optClear"><span>Transparent background<small>No white disc behind the seal: the picture shows between its dots. The page checks that the seal still reads on this picture; where it does not, it puts a frosted disc behind the seal, or the white disc, and says so.</small></span></label>
+  </div>
+  <div class="row"><button class="link" id="replBtn">This replaces an earlier stamp…</button><span class="note" id="replName"></span></div>
+  <div id="replBox" class="sub hide">
+    <p class="note">Choose the earlier stamped PDF or stamped picture, made with this seal. The new stamp then carries a notice, signed with this seal's private key, that it replaces the earlier one; a scanner checking the earlier one finds the notice on the Nostr relays.</p>
+    <div class="row"><button id="replPick">Choose the earlier stamped file…</button><button class="link hide" id="replClear">Remove</button></div>
+    <label class="field">Why (optional) <input type="text" id="replWhy" maxlength="200" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="optReplPub" checked><span>Publish the notice on Nostr<small>It holds only this seal's public key and the two documents' SHA-256 hashes, not the documents. Without it, only someone holding the new stamped file learns of it.</small></span></label>
+    <div class="msg hide" id="replMsg"></div>
   </div>
   <label class="check hide" id="regOpt"><input type="checkbox" id="optReg" checked><span>Show it as a registered seal (Jitsuin)<small id="regOptText">The notary's ring is drawn around the seal, and the notary's declaration is attached. The declaration names you as the notary checked you.</small></span></label>
   <label class="check"><input type="checkbox" id="optSite"><span>Add the website below the seal<small>https://digihan.org in small type under the seal, in the PDF and in the stamped picture, so whoever sees the seal knows where to check it.</small></span></label>
@@ -395,12 +422,13 @@ html { scrollbar-gutter: stable; }
   </div>
 </section>
 
-<footer>stamping page v34 · release <span id="relCode">0.10.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>stamping page v35 · release <span id="relCode">0.11.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <input type="file" id="artImageIn" accept="image/*">
 <input type="file" id="keyIn" accept=".json,application/json">
 <input type="file" id="docIn">
+<input type="file" id="replIn" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg">
 <input type="file" id="finishIn" accept="application/pdf,.pdf,image/png,.png,image/jpeg,.jpg,.jpeg">
 
 <script>
@@ -418,6 +446,7 @@ html { scrollbar-gutter: stable; }
 <script src="ots.js"></script>
 <script src="vendor/argon2.umd.min.js"></script>
 <script src="dhseal.js"></script>
+<script src="notary.js"></script>
 <script src="nostrsign.js"></script>
 <script src="publish.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
@@ -438,7 +467,7 @@ const SITE_URL = "https://digihan.org";     // v19: shown under the seal when "A
 // v17: the page and the code it loaded must come from one release. A phone keeps a copy of the code for
 // offline use, and an open tab keeps the code it opened with; an older copy is named here, plainly,
 // instead of failing later. dhseal.js before release 0.6.2 has no RELEASE.
-const RELEASE = "0.10.0";
+const RELEASE = "0.11.0";
 if (DHS.RELEASE !== RELEASE || typeof DHP === "undefined" || DHP.RELEASE !== RELEASE) {   // v21: publish.js too
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE !== RELEASE ? DHS.RELEASE || "an older release" : typeof DHP === "undefined" ? "publish.js missing" : "publish.js " + DHP.RELEASE) + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code (" + (DHS.RELEASE !== RELEASE ? (DHS.RELEASE ? "release " + DHS.RELEASE : "from before release 0.6.2") : typeof DHP === "undefined" ? "without publish.js" : "publish.js of release " + DHP.RELEASE) +
@@ -568,7 +597,8 @@ async function renderSeals() {
     const b = document.createElement("button"), img = document.createElement("img"), t = document.createElement("span");
     const fp = await DHV.fingerprint(DHV.unhex(r.pubkey));
     b.type = "button"; b.className = "seal-item"; b.dataset.pk = r.pubkey; b.setAttribute("aria-pressed", String(r.pubkey === cur));
-    b.title = "Public key id " + fp.replace(/(.{4})(?=.)/g, "$1 ") + (r.signer ? " (private key in a Nostr signer)" : r.kf.format === "digihan-pubkey-v1" ? " (private key kept elsewhere)" : "");
+    b.title = "Public key id " + fp.replace(/(.{4})(?=.)/g, "$1 ") + (r.signer ? " (private key in a Nostr signer)" : r.kf.format === "digihan-pubkey-v1" ? " (private key kept elsewhere)" : "") + (r.kf.cancelled ? " (cancelled)" : "");
+    if (r.kf.cancelled) b.classList.add("cancelled");
     img.alt = ""; img.src = "data:image/png;base64," + r.kf.center_png; t.textContent = fp.slice(0, 4) + " " + fp.slice(4, 8);
     b.append(img, t); box.appendChild(b);
   }
@@ -623,6 +653,8 @@ async function useKey(kf) {
   key.name = (rec && rec.name) || null;
   nostrState(); nameState();
   await deviceState();
+  await cancelState(); hide($("cancelMsg")); cancelledElsewhere(key);         // v35
+  if (repl && repl.pubkey !== kf.pubkey) { repl = null; replShow(); hide($("replMsg")); }
   showStep1();
 }
 // v22: when step 1 changes between making a seal and showing one (a seal made, opened, picked or erased; "Make
@@ -926,6 +958,7 @@ async function rbTake(text) {
   for (const x of all) if (r.t === "record" ? r.e && x.pubkey === r.e.pubkey : await DHV.fingerprint(DHV.unhex(x.pubkey)) === r.k) { rec = x; break; }
   if (!rec) return show($("rbMsg"), "bad", "No seal on this device has the public key this request is for (public key id " + (r.k || "?") + ").");
   if (rec.kf.format === "digihan-pubkey-v1") return show($("rbMsg"), "bad", "This device keeps only the public parts of that seal: its private key is elsewhere, so it cannot sign here.");
+  if (rec.kf.cancelled) return show($("rbMsg"), "bad", "That seal is cancelled, so this page signs no more stamps with it.");
   if (!key || key.kf.pubkey !== rec.pubkey) { await useKey(rec.kf); await Seals.setCurrent(rec.pubkey); await renderSeals(); $("remoteBox").classList.remove("hide"); }
   const fp = await DHV.fingerprint(key.pub), lines = [];
   let m = null;
@@ -1077,6 +1110,100 @@ document.addEventListener("click", ev => {
   navigator.clipboard && navigator.clipboard.writeText(t.dataset.copy || t.textContent).then(() => { const o = t.textContent; t.textContent = "copied"; setTimeout(() => t.textContent = o, 900); }, () => {});
 });
 
+// ---------------- v35 (release 0.11.0): cancelling this seal (SPEC.md section 16) ----------------
+// A cancellation is a Nostr event (kind 30078) signed by this seal's own private key: "do not trust stamps made
+// with this seal from this time". It goes to the relays and can be saved as a file. The page keeps it with the
+// seal (kf.cancelled, so a saved private key file carries it) and stamps no more with it. A scanner still trusts
+// a stamp that an OpenTimestamps proof puts in a Bitcoin block mined before that time; step 3 still finishes
+// those proofs. When a seal is picked, the page also asks the relays whether it was cancelled on another device.
+const REASON_TEXT = { lost: "its private key, or a copy of it, was lost", stolen: "its private key was stolen or exposed", retired: "its owner no longer uses it", other: "" };
+const localInput = t => { const d = new Date(t * 1000), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); };
+let cancelDraft = null;                                    // a seal that signs by code: {t (the event to sign), id}
+async function cancelState() {
+  const c = key && key.kf.cancelled;
+  $("cancelRow").classList.toggle("hide", !!c); $("cancelledRow").classList.toggle("hide", !c);
+  if (!c) { hide($("cancelledNote")); return; }
+  $("cancelBox").classList.add("hide"); cancelDraft = null;
+  show($("cancelledNote"), "bad", "This seal is cancelled: scanners do not trust stamps made with it from " + utc(c.from)
+    + (REASON_TEXT[c.reason] ? " (" + REASON_TEXT[c.reason] + ")" : "") + ". This page stamps no more with it. Stamps that a Bitcoin time proof puts earlier stay valid; step 3 still finishes their proofs.");
+  const a = $("cancelledDl"); a.href = URL.createObjectURL(new Blob([JSON.stringify(c.event, null, 1)], { type: "application/json" }));
+  a.download = "digihan-cancel-" + (await DHV.fingerprint(key.pub)) + ".json";
+}
+function cancelReset() {
+  cancelDraft = null; $("cancelCodeBox").classList.add("hide"); $("cancelSig").value = "";
+  $("cancelGo").textContent = key && key.offline && !key.signer ? "Show the code to sign" : "Cancel this seal";
+}
+$("cancelBtn").addEventListener("click", () => {
+  const box = $("cancelBox"); box.classList.toggle("hide"); hide($("cancelMsg"));
+  if (box.classList.contains("hide")) return;
+  const now = Math.floor(Date.now() / 1000);
+  $("cancelFrom").value = localInput(now); $("cancelFrom").max = localInput(now + 60);
+  $("cancelPwField").classList.toggle("hide", key.offline); $("cancelPw").value = ""; $("cancelSure").checked = false;
+  cancelReset();
+});
+for (const id of ["cancelWhy", "cancelFrom"]) $(id).addEventListener("change", () => { if (cancelDraft) { cancelReset(); hide($("cancelMsg")); } });
+$("cancelGo").addEventListener("click", async () => {
+  if (!key || key.kf.cancelled) return;
+  const m = $("cancelMsg"), now = Math.floor(Date.now() / 1000), from = Math.floor(new Date($("cancelFrom").value).getTime() / 1000);
+  if (!Number.isFinite(from)) return show(m, "bad", "Choose the time from which this seal is not to be trusted.");
+  if (from > now + 60) return show(m, "bad", "That time is later than now. A cancellation holds from now or from an earlier time.");
+  if (!$("cancelSure").checked) return show(m, "bad", "Tick “I understand that a cancellation cannot be undone” first.");
+  const byCode = key.offline && !key.signer, what = { public_key: key.kf.pubkey, from: Math.min(from, now), reason: $("cancelWhy").value };
+  let sk = null, signer = null;
+  $("cancelGo").disabled = true;
+  try {
+    let ev;
+    if (byCode) {
+      if (!cancelDraft) {
+        const t = await DHR.cancellationEvent(key.kf.pubkey, what, now), id = await DHV.eventId(t);
+        cancelDraft = { t, id }; $("cancelCode").textContent = DHV.hex(id); $("cancelCode").dataset.copy = DHV.hex(id);
+        $("cancelCodeBox").classList.remove("hide"); $("cancelGo").textContent = "Cancel this seal"; hide(m);
+        $("cancelSig").focus({ preventScroll: true });
+        return;
+      }
+      const sig = readSig($("cancelSig").value);
+      if (!sig) throw new Error("The signature is 128 characters, 0-9 and a-f.");
+      ev = { ...cancelDraft.t, id: DHV.hex(cancelDraft.id), sig: DHV.hex(sig) };
+    } else {
+      const t = await DHR.cancellationEvent(key.kf.pubkey, what, now);
+      if (key.offline) { signer = DHN.signerFor(key.signer, null, url => authLink(m, url)); show(m, "", "Approve the cancellation in " + DHN.describe(key.signer) + "…"); }
+      else { show(m, "", "Opening your private key…"); sk = await DHS.unlockKey(key.kf, $("cancelPw").value); $("cancelPw").value = ""; }
+      ev = await eventSigner(sk, signer)(t);
+    }
+    const c = await DHR.readCancellation(ev);
+    if (!c || c.by !== key.kf.pubkey || c.publicKey !== key.kf.pubkey || c.registration)
+      throw new Error(byCode ? "The signature does not match this code and this seal's public key. Check that you signed this exact code with this seal's private key." : "The cancellation did not check out. Nothing was sent.");
+    key.kf.cancelled = { from: c.from, reason: c.reason, at: c.at, event: ev };
+    if (await Seals.get(key.kf.pubkey)) await Seals.put(key.kf);
+    $("cancelSure").checked = false; await cancelState(); await renderSeals();
+    await cancelSend(ev);
+  } catch (e) { show(m, "bad", e.message); }
+  finally { if (sk) sk.fill(0); if (signer) signer.close(); $("cancelGo").disabled = false; }
+});
+async function cancelSend(ev) {
+  const m = $("cancelMsg"); show(m, "", "Sending the cancellation to the relays…");
+  const r = await sendToRelays(ev), after = " Save the cancellation and give it to anyone who checks your stamps. "
+    + (key.offline ? "Save the seal file again too" : "Save the private key file again too") + ", so it says the seal is cancelled on any device you open it on.";
+  if (!r.saved.length) return show(m, "warn", "Cancelled on this device, but no relay saved the cancellation (" + whyList(r.failed) + "). Tap “Send it to the relays again” when online." + after);
+  show(m, r.failed.length ? "warn" : "ok", "Cancelled. Saved by " + r.saved.map(relayName).join(", ") + "." + (r.failed.length ? " Not saved by " + whyList(r.failed) + "." : "") + after);
+}
+$("cancelResend").addEventListener("click", async () => { if (key && key.kf.cancelled) { $("cancelResend").disabled = true; await cancelSend(key.kf.cancelled.event); $("cancelResend").disabled = false; } });
+// a cancellation made on another device: the newest valid one from this seal's own private key, kept with the seal
+async function cancelledElsewhere(k) {
+  if (!k || k.kf.cancelled || navigator.onLine === false) return;
+  try {
+    const fp = await DHV.fingerprint(k.pub);
+    const got = await DHP.query(RELAYS, { kinds: [30078], authors: [k.kf.pubkey], "#f": [fp], "#t": ["digihan-cancel"], limit: 20 }, 5000);
+    let best = null;
+    for (const { ev } of got) { const c = await DHR.readCancellation(ev); if (c && c.by === k.kf.pubkey && c.publicKey === k.kf.pubkey && !c.registration && (!best || c.from < best.from)) best = c; }
+    if (!best || key !== k || k.kf.cancelled) return;
+    k.kf.cancelled = { from: best.from, reason: best.reason, at: best.at, event: best.ev };
+    if (await Seals.get(k.kf.pubkey)) await Seals.put(k.kf);
+    await cancelState(); await renderSeals();
+  } catch (e) {}
+}
+
 // ---------------- Bitcoin blocks: two explorers, an answer they disagree on is refused ----------------
 // v3: with no internet the two Bitcoin boxes are turned off, with a plain note, so sealing still works offline.
 const noAnswer = () => Object.assign(new Error("The Bitcoin block sites (mempool.space, blockstream.info) did not answer."), { noAnswer: true });
@@ -1137,6 +1264,62 @@ $("docIn").addEventListener("change", async ev => {
   $("pngOpt").classList.toggle("hide", !(isPng(doc.bytes) || isJpeg(doc.bytes)));   // v18: PNG or JPEG
 });
 const wantPicture = (d = doc) => !!d && (isPng(d.bytes) || isJpeg(d.bytes)) && $("optOverlay").checked;   // v20
+
+// ---------------- v35 (release 0.11.0): a stamp that replaces an earlier one (SPEC.md section 17) ----------------
+// The earlier stamped PDF or stamped picture is read here: its seal must be this seal's, and its signature must
+// check against the original inside it. The new stamp then carries a replacement notice (digihan-replaces.json),
+// a Nostr event signed by this seal's private key that names the earlier document's SHA-256 hash. Published on
+// the relays, it lets a scanner checking the earlier stamp say it was replaced. A seal that signs by code cannot
+// add it (one code at a time), as for the public record.
+let repl = null;                                           // {sha, name, payload, pubkey}
+function replShow() {
+  $("replName").textContent = repl ? "replaces " + repl.name : "";
+  $("replClear").classList.toggle("hide", !repl);
+}
+async function blockAt(h) {                                // {hash, time} of a Bitcoin block, from both explorers, or null
+  try { const hash = await agree("/block-height/" + h, hashText); return { hash: DHV.unhex(hash), time: await agree("/block/" + hash, t => JSON.parse(t).timestamp) }; }
+  catch (e) { return null; }
+}
+$("replBtn").addEventListener("click", () => { $("replBox").classList.toggle("hide"); });
+$("replPick").addEventListener("click", () => $("replIn").click());
+$("replClear").addEventListener("click", () => { repl = null; replShow(); hide($("replMsg")); });
+$("replIn").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  const m = $("replMsg"); repl = null; replShow();
+  if (!key) return show(m, "bad", "Pick the seal first (step 1): the earlier stamp must be one made with the seal you stamp with now.");
+  show(m, "", "Reading " + f.name + "…");
+  try {
+    const raw = new Uint8Array(await f.arrayBuffer());
+    let payload = null, orig = null;
+    if (isPng(raw) || isJpeg(raw)) {
+      const { files, text } = pictureInside(raw);
+      if (!text.DigiHanPayload) throw new Error("This picture has no DigiHan seal data inside (an app may have removed it when it was sent on). Choose the stamped PDF instead.");
+      payload = DHV.unhex(text.DigiHanPayload);
+      orig = files.find(x => !/^digihan-/.test(x.name) && x.name !== "seal.ots" && !DHO.isProof(x.bytes)) || null;
+    } else {
+      const { PDFDocument, PDFName } = PDFLib;
+      let pdf; try { pdf = await PDFDocument.load(raw, { updateMetadata: false }); } catch (e) { throw new Error("That is not a stamped PDF or a stamped picture."); }
+      const info = pdf.getInfoDict(), pl = info.lookup(PDFName.of("DigiHanPayload")), sf = info.lookup(PDFName.of("DigiHanSealedFile"));
+      if (!pl) throw new Error("This PDF has no DigiHan seal data.");
+      payload = DHV.unhex(pl.decodeText());
+      orig = sf ? attachments(pdf).list.find(a => a.name === sf.decodeText()) || null : null;
+    }
+    if (payload.length !== 78) throw new Error("This file's seal data is damaged.");
+    const p = DHV.parse(payload), mine = await DHV.fingerprint(key.pub);
+    if (p.fp !== mine) throw new Error("That file was stamped with a different seal (public key id " + p.fp.replace(/(.{4})(?=.)/g, "$1 ") + "). A replacement notice is signed by the seal that made the earlier stamp: pick that seal in step 1.");
+    if (!orig) throw new Error("The original file inside it could not be found, so its SHA-256 hash is not known.");
+    const sha = await DHV.sha256(orig.bytes), chk = await DHV.checkSeal(payload, key.pub, sha, [key.reg], blockAt);
+    let note = "";
+    if (!chk.ok) {
+      if (!/could not be fetched/.test(chk.reason)) throw new Error("That stamp does not check out with this seal: " + chk.reason);
+      note = " Its signature could not be checked now (" + chk.reason.replace(/\.$/, "") + "); its public key id is this seal's.";
+    }
+    repl = { sha: DHV.hex(sha), name: orig.name.slice(0, 200), payload: DHV.hex(payload), pubkey: key.kf.pubkey };
+    replShow();
+    show(m, note ? "warn" : "ok", "The new stamp will say that it replaces " + orig.name + " (SHA-256 " + repl.sha.slice(0, 16) + "…), stamped "
+      + ((p.flags & 1) ? "no earlier than Bitcoin block " + num(p.ts) : utc(p.ts)) + "." + note);
+  } catch (e) { show(m, "bad", e.message); }
+});
 
 // ---------------- v21: making the stamp public (SPEC.md section 13): off by default, never remembered ----------------
 // The record box alone: a public record on the relays (the original's hash, the ring's payload). With the
@@ -1278,6 +1461,7 @@ async function buildPdf(o) {
     "The seal below is calculated from the attached file's exact bytes.",
     "To check: open digihan.org/scan, scan the seal, then pick this PDF.",
     o.stampEvent ? "Signed with a Nostr signer: the signature is over a Nostr stamp event, attached as digihan-stamp.json." : "",
+    o.replaces ? "Replaces an earlier stamp of " + ascii(o.replaces.name.length > 48 ? o.replaces.name.slice(0, 45) + "..." : o.replaces.name) + " (SHA-256 " + o.replaces.sha.slice(0, 16) + "...): see digihan-replaces.json." : "",
     reg ? "Registered seal: the notary's ring around the seal signs the notary's declaration, attached as digihan-declaration.json." : "",
     certificate ? "This is a notary's certificate: the person's stamped file is attached inside the attached certificate, unchanged." : "",
     certificate ? "DigiHan format v0.5. It proves which public key's private key signed these exact bytes. Who is a notary: see digihan.org."
@@ -1289,6 +1473,7 @@ async function buildPdf(o) {
   await out.attach(key.png, "digihan-center.png", { mimeType: "image/png", description: "The seal's registered center artwork", creationDate: now, modificationDate: now });
   if (o.stampEvent) await out.attach(enc.encode(JSON.stringify(o.stampEvent)), "digihan-stamp.json", { mimeType: "application/json", description: "The signed Nostr stamp event (payload version 2)", creationDate: now, modificationDate: now });
   if (reg) await out.attach(enc.encode(key.kf.registered.declaration), "digihan-declaration.json", { mimeType: "application/json", description: "The notary's declaration that registers this seal", creationDate: now, modificationDate: now });   // v33
+  if (o.replaces) await out.attach(enc.encode(JSON.stringify(o.replaces.ev)), "digihan-replaces.json", { mimeType: "application/json", description: "The signed notice that this stamp replaces an earlier one", creationDate: now, modificationDate: now });   // v35
   if (o.proof) await out.attach(o.proof, "seal.ots", { mimeType: "application/octet-stream", description: "OpenTimestamps proof for the seal", creationDate: now, modificationDate: now });
   out.setTitle("DigiHan seal: " + o.doc.name); out.setProducer("DigiHan stamping page v22 (format v0.5)");
   const info = out.getInfoDict(), set = (k, v) => info.set(PDFName.of(k), v);
@@ -1307,6 +1492,11 @@ $("doSeal").addEventListener("click", async () => {
   hide($("sealMsg")); hide($("gpsBox")); $("sealResult").classList.add("hide"); $("sealSignBox").classList.add("hide"); pending = null;
   if (!key) return show($("sealMsg"), "bad", "Make your seal or open your private key file first (step 1).");
   if (!doc) return show($("sealMsg"), "bad", "Choose a document first.");
+  if (key.kf.cancelled) return show($("sealMsg"), "bad", "This seal is cancelled (step 1), so this page stamps no more with it.");   // v35
+  const rp = repl && repl.pubkey === key.kf.pubkey ? { ...repl, reason: $("replWhy").value.trim().slice(0, 300), publish: $("optReplPub").checked } : null;
+  if (rp && key.offline && !key.signer)
+    return show($("sealMsg"), "bad", "A replacement notice is signed with this seal's private key, and this seal signs by code, one code at a time. To stamp, remove the earlier stamp; to add the notice, connect a Nostr signer in step 1.");
+  if (rp && rp.sha === DHV.hex(await DHV.sha256(doc.bytes))) return show($("sealMsg"), "bad", "This is the same document as the earlier stamp it would replace.");
   const wantAnchor = $("optAnchor").checked, wantStamp = $("optStamp").checked;
   const pubOpt = { record: $("optRecord").checked, blossom: $("optBlossom").checked };      // v21
   if (pubOpt.record && key.offline && !key.signer)
@@ -1316,7 +1506,8 @@ $("doSeal").addEventListener("click", async () => {
   if ((isJpeg(doc.bytes) || isPng(doc.bytes)) && !doc.gpsOk && DHP.hasLocation(doc.bytes)) { $("gpsBox").classList.remove("hide"); return; }   // v21
   const done = steps([key.offline ? "Reading the document" : "Opening your private key", ...(key.offline ? [] : ["Reading the document"]),
     ...(wantAnchor ? ["Getting the latest Bitcoin block"] : []), key.signer ? "Waiting for your signer" : key.offline ? "Waiting for your signature" : "Signing",
-    "Drawing the seal and reading it back", ...(wantStamp ? ["Starting the timestamp proof"] : []), "Making the PDF",
+    "Drawing the seal and reading it back", ...(wantStamp ? ["Starting the timestamp proof"] : []),
+    ...(rp ? [key.signer ? "Approving the replacement notice in your signer" : "Signing the replacement notice"] : []), "Making the PDF",   // v35
     ...(wantPicture() ? ["Making the stamped picture and reading it back"] : []),          // v20: a step of its own (it can take a while)
     ...(pubOpt.blossom ? ["Putting the public copy on Blossom"] : []), ...(pubOpt.record ? ["Publishing the public record"] : [])]);   // v21
   $("doSeal").disabled = true;
@@ -1342,13 +1533,13 @@ $("doSeal").addEventListener("click", async () => {
     const ts = Math.floor(Date.now() / 1000);
     const version = key.signer ? 2 : 1;                      // v16: a Nostr signer signs a stamp event (format v0.5)
     const msg = await DHS.sealMessage(key.pub, docHash, ts, await DHV.sha256(key.png), anchor, version);
-    pending = { msg, docHash, ts, anchor, wantStamp, done, k, doc: theDoc, pubOpt };
+    pending = { msg, docHash, ts, anchor, wantStamp, done, k, doc: theDoc, pubOpt, repl: rp };
     if (key.offline) {
       if (version === 2) { askSigner(); return; }        // continues when the signer answers
       showCode(); return;                                  // continues in "Finish stamping"
     }
     const sig = await DHS.schnorrSign(msg.m, sk, crypto.getRandomValues(new Uint8Array(32)));
-    if (pubOpt.record) pending.sk = sk; else sk.fill(0);    // v21: kept until the record is signed, then wiped
+    if (pubOpt.record || rp) pending.sk = sk; else sk.fill(0);    // v21: kept until the record (v35: or the notice) is signed, then wiped
     sk = null;
     await finishSeal(await DHS.assemble(key.pub, msg, sig));
   } catch (e) {
@@ -1421,10 +1612,24 @@ async function finishSeal(payload, stampEvent) {
       try { proof = (await DHO.stamp(payload)).bytes; } catch (e) { stampNote = " The timestamp proof could not be started now (" + e.message + "); step 3 can start it later."; }
       done(k++);
     }
+    // v35: the replacement notice, signed with the private key unlocked for this stamp, or by the signer
+    let replaces = null;
+    if (p.repl) {
+      let signer = p.signer || null;
+      if (!p.sk && !signer) signer = p.signer = ownSigner = DHN.signerFor(key.signer, null, url => authLink($("sealMsg"), url));
+      if (!p.sk) show($("sealMsg"), "", "Approve the replacement notice in " + DHN.describe(key.signer) + ". It says this document replaces " + p.repl.name + "…");
+      const t = await DHR.replacementEvent(key.kf.pubkey, { document_sha256: DHV.hex(docHash), reason: p.repl.reason || undefined,
+                                                            replaces: [{ document_sha256: p.repl.sha, name: p.repl.name, payload: p.repl.payload }] }, Math.floor(Date.now() / 1000));
+      let ev;
+      try { ev = await eventSigner(p.sk, signer)(t); } catch (e) { throw new Error("The replacement notice was not signed (" + e.message.replace(/\.$/, "") + "). Nothing was saved."); }
+      const r = await DHR.readReplacement(ev);
+      if (!r || r.by !== key.kf.pubkey) throw new Error("The replacement notice did not check out. Nothing was saved.");
+      replaces = { ev, name: p.repl.name, sha: p.repl.sha }; hide($("sealMsg")); done(k++);
+    }
     const fp = await DHV.fingerprint(key.pub), npub = DHV.npubEncode(key.pub);
     const isPdf = /^%PDF/.test(new TextDecoder("latin1").decode(doc.bytes.slice(0, 5)));
     const site = $("optSite").checked;                       // v19
-    const pdf = await buildPdf({ doc, isPdf, docHash, payload, ts, anchor, proof, sealPng, fp, npub, stampEvent, site, publish: pubOpt.blossom, kind }); done(k++);
+    const pdf = await buildPdf({ doc, isPdf, docHash, payload, ts, anchor, proof, sealPng, fp, npub, stampEvent, site, publish: pubOpt.blossom, kind, replaces }); done(k++);
     const base = doc.name.replace(/\.[^.]+$/, "") || "document";
     $("sealDl").href = save(pdf, base + "_stamped.pdf", "application/pdf"); $("sealDl").download = base + "_stamped.pdf";
     $("sealImg").src = URL.createObjectURL(new Blob([sealPng], { type: "image/png" }));
@@ -1432,7 +1637,7 @@ async function finishSeal(payload, stampEvent) {
     let overlayNote = "", picFile = null;
     if (wantPicture(doc)) {                                                          // v18: a JPEG photo too, kept as JPEG
       try {
-        const pic = await buildOverlay(doc, payload, proof, stampEvent, { site, angle: +$("overlayAngle").value, clear: $("optClear").checked, publish: pubOpt.blossom });   // v20, v21
+        const pic = await buildOverlay(doc, payload, proof, stampEvent, { site, angle: +$("overlayAngle").value, clear: $("optClear").checked, publish: pubOpt.blossom, replaces });   // v20, v21, v35
         const u = save(pic.bytes, base + "_stamped." + pic.ext, pic.type);
         picFile = { name: base + "_stamped." + pic.ext, bytes: pic.bytes, type: pic.type, label: "the stamped picture" };
         $("overlayDl").href = u; $("overlayDl").download = base + "_stamped." + pic.ext; $("overlayRow").classList.remove("hide");
@@ -1465,7 +1670,18 @@ async function finishSeal(payload, stampEvent) {
       if (res.error) stopSteps(); else done(k++);
       renderPublished($("pubResult"), res);
     }
-    show($("sealMsg"), stampNote || overlayNote || pubNote ? "warn" : "ok", "Stamped." + stampNote + overlayNote + pubNote
+    // v35: the replacement notice goes to the relays, if asked; it is in the stamped files whatever happens here
+    let replNote = "", replWarn = false;
+    if (replaces) {
+      if (p.repl.publish) {
+        const r = await sendToRelays(replaces.ev);
+        replWarn = !r.saved.length;
+        replNote = r.saved.length ? " The replacement notice is attached and saved by " + r.saved.map(relayName).join(", ") + "."
+                                  : " The replacement notice is attached, but no relay saved it (" + whyList(r.failed) + "); a scanner checking the earlier stamp will not learn of it from the relays.";
+      } else replNote = " The replacement notice is attached; it was not published, as you chose.";
+      repl = null; replShow(); $("replWhy").value = ""; hide($("replMsg")); $("replBox").classList.add("hide");
+    }
+    show($("sealMsg"), stampNote || overlayNote || pubNote || replWarn ? "warn" : "ok", "Stamped." + stampNote + overlayNote + pubNote + replNote
       + (rekeyed ? " Your private key file was also re-encrypted with a stronger method: save it again in step 1." : ""));
     rekeyed = false;
   } catch (e) { stopSteps(); show($("sealMsg"), "bad", e.message); }
@@ -1831,7 +2047,8 @@ async function buildOverlay(doc, payload, proof, stampEvent, opts) {
     if (!r || DHV.hex(r.data) !== DHV.hex(payload)) continue;
     const files = [{ name: doc.name, bytes: doc.bytes }, { name: "digihan-registration.json", bytes: enc.encode(JSON.stringify(key.reg)) },
                    { name: "digihan-center.png", bytes: key.png }, ...(proof ? [{ name: "seal.ots", bytes: proof }] : []),
-                   ...(stampEvent ? [{ name: "digihan-stamp.json", bytes: enc.encode(JSON.stringify(stampEvent)) }] : [])];
+                   ...(stampEvent ? [{ name: "digihan-stamp.json", bytes: enc.encode(JSON.stringify(stampEvent)) }] : []),
+                   ...(opts.replaces ? [{ name: "digihan-replaces.json", bytes: enc.encode(JSON.stringify(opts.replaces.ev)) }] : [])];   // v35
     const texts = opts.publish ? [["DigiHanPublish", "blossom"]] : [];                // v21: this file is being made public
     return { bytes: jpeg ? jpegWith(out, payload, files, texts) : withInside(out, payload, files, texts), ext: jpeg ? "jpg" : "png", type, note: "" };
   }

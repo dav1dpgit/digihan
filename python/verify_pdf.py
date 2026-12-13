@@ -3,6 +3,7 @@ attached to PDFs stamped by sign_pdf.py v0.4.3 and later; for older ones, give r
 
 Usage:
   python verify_pdf.py SEALED.pdf [REGISTRATION.json] [--save-original] [--declaration FILE] [--notaries FILE]
+                       [--notice FILE ...]
 
 Checks, in order:
   1. the registration record is signed by the key it names
@@ -15,6 +16,12 @@ Checks, in order:
      the declaration file it signs (attached, or given with --declaration); a notarized document: the certificate
      PDF a notary stamped, with the person's stamped record inside it, checked at both levels. Who is a notary
      comes only from the public registry of notaries or digihan.org's sample list, given with --notaries.
+  6. (release 0.11.0, SPEC.md sections 16 and 17) later notices: a cancellation of the seal (signed by its own
+     private key, or listed on the public registry of notaries) or of its registration (signed by the notary named
+     in the declaration), and a replacement notice (a later stamp, by the same public key, that replaces this one).
+     They are published on Nostr relays, which this tool does not read: give them with --notice (each a JSON file).
+     A cancelled seal's stamp counts only when an OpenTimestamps proof puts it in a Bitcoin block mined before the
+     cancellation's time. A replacement notice attached to this PDF says which earlier stamp this one replaces.
 --save-original writes the attached, signed original next to the stamped file so
 you can open and read exactly what was signed.
 """
@@ -44,6 +51,8 @@ ap.add_argument("--declaration", default=None, help="for a registered seal: the 
                 "signs, if it is not attached to the PDF")
 ap.add_argument("--notaries", default=None, help="who is a notary: digihan.org's sample list (registry.json) or the "
                 "public registry of notaries (its Nostr event, as JSON)")
+ap.add_argument("--notice", action="append", default=[], help="a cancellation or a replacement notice (a Nostr event, "
+                "as JSON), from the relays or from whoever gave it to you; may be given more than once")
 a = ap.parse_args()
 
 problems = []
@@ -255,7 +264,9 @@ if ok:
         if sha(b) == signed_sha:
             add("the signed file")
         elif i in events:
-            add("the stamp record" if (dhsign.reg_tag(events[i], "d") or "").startswith("digihan-stamp:") else "the signer's registration record")
+            dd_ = dhsign.reg_tag(events[i], "d") or ""
+            add("the stamp record" if dd_.startswith("digihan-stamp:") else "the replacement notice" if dd_.startswith("digihan-replaces:")
+                else "the cancellation" if dd_.startswith("digihan-cancel:") else "the signer's registration record")
         elif sha(b).hex() in centers:
             add("the seal's artwork")
         elif proof_of_this_seal(b):
@@ -278,13 +289,14 @@ if ok:
 # release 0.8.0: a registered seal (the notary's ring around the seal), and a notarized document (the certificate PDF
 # a notary stamped, carrying the person's stamped record). Who is a notary comes only from --notaries.
 day = lambda t: time.strftime("%Y-%m-%d", time.gmtime(t))
-notaries, samples, notary_list_from = None, {}, None
+notaries, samples, notary_list_from, registry_cancelled = None, {}, None, None
 if a.notaries:
     nl = json.load(open(a.notaries))
     if isinstance(nl, dict) and isinstance(nl.get("entries"), dict):
         samples, notary_list_from = nl["entries"], "digihan.org's sample list"
     else:
-        notaries = notary.verify_registry(nl, notary.PROVIDER)
+        rr = notary.read_registry(nl, notary.PROVIDER)          # 0.11.0: with its "cancelled" list
+        notaries, registry_cancelled = (rr["notaries"], rr["cancelled"]) if rr else (None, None)
         notary_list_from = "the public registry of notaries" if notaries is not None else None
         if notaries is None:
             print(f"  NOTARIES: {os.path.basename(a.notaries)} is not the public registry of notaries signed by the provider's public key")
@@ -347,6 +359,60 @@ if ok:
                 print(f"  NOTARIZED: does NOT check out: {' '.join(nz_out['problems'])}")
             notary_st, notary_who = notary_line(pk.hex(), bt if bt is not None else f0["ts"], "the notary's seal is dated")
 
+# release 0.11.0: later notices (SPEC.md sections 16 and 17): cancellations and replacements, from --notice files,
+# the registry's "cancelled" list and the files attached here. A cancellation counts against this stamp unless the
+# OpenTimestamps proof puts the stamp in a block mined before the cancellation's time.
+later_out, own_repl = None, []
+if ok:
+    notice_events = []
+    for fn in a.notice:
+        try:
+            ev = json.load(open(fn))
+        except Exception:
+            ev = None
+        if notary.read_cancellation(ev) or notary.read_replacement(ev):
+            notice_events.append(ev)
+        else:
+            print(f"  LATER: {os.path.basename(fn)} is not a DigiHan cancellation or replacement notice with a valid signature")
+    for _, b in pagecheck.attached_files(r):
+        if b and b[:1] == b"{":
+            try:
+                ev = json.loads(b)
+            except Exception:
+                continue
+            if isinstance(ev, dict) and (notary.read_cancellation(ev) or notary.read_replacement(ev)):
+                notice_events.append(ev)
+    doc_sha = hashlib.sha256(original).hexdigest()
+    for ev in notice_events:                       # this stamp's own replacement notice: it names what it replaces
+        rp = notary.read_replacement(ev)
+        if rp and rp["by"] == pk.hex() and rp["document"] == doc_sha and not any(x["ev"]["id"] == ev["id"] for x in own_repl):
+            own_repl.append(rp)
+    for rp in own_repl:
+        for x in rp["replaces"]:
+            print(f"  REPLACES: this stamp says it replaces an earlier stamp by this public key: {x['name'] or 'a document'} "
+                  f"(sha256 {x['sha'][:16]}...){'; why: ' + rp['reason'] if rp['reason'] else ''}")
+    decl_l = None
+    if ring:
+        decl_l = open(a.declaration, "rb").read() if a.declaration else next((b for _, b in pagecheck.attached_files(r) if b and notary.is_declaration(b)), None)
+    later_out = notary.later_notices(pk.hex(), doc_sha, decl_l, later[1] if later else None, notice_events, registry_cancelled)
+    why_t = {"lost": "its private key, or a copy of it, was lost", "stolen": "its private key was stolen or exposed", "retired": "no longer used", "other": "no reason given"}
+    by_t = {"owner": "by the seal's own private key", "notary": "by the notary who registered it", "registry": "on the public registry of notaries"}
+    sc, rc = later_out["seal"], later_out["registration"]
+    if sc:
+        print(f"  CANCELLED: this seal was cancelled {by_t[sc['by']]}, not to be trusted from {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(sc['from']))} "
+              f"({why_t[sc['reason']]}). " + ("This stamp is proven made before then (OpenTimestamps), so it stands." if sc["before"]
+              else "Nothing proves this stamp was made before then."))
+    if rc:
+        print(f"  REGISTRATION CANCELLED: {by_t[rc['by']]}, from {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(rc['from']))} "
+              f"({why_t[rc['reason']]}). " + ("This stamp is proven made before then (OpenTimestamps)." if rc["before"]
+              else "Nothing proves this stamp was made before then."))
+    for x in later_out["replaced_by"]:
+        print(f"  REPLACED: a later stamp by this public key replaces this one: document sha256 {x['document'][:16]}..., "
+              f"notice signed {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(x['at']))}{'; why: ' + x['reason'] if x['reason'] else ''}")
+    if not a.notice and not (sc or rc or later_out["replaced_by"]):
+        print("  LATER: no cancellation or replacement notice given (they are published on Nostr relays; the scanner reads them; "
+              "give them here with --notice)")
+
 if a.save_original:
     out = os.path.splitext(a.sealed)[0] + "_signed_original.pdf"
     if os.path.exists(out):
@@ -367,6 +433,10 @@ if decoys:
     print("        The signature is valid for the signed file attached inside it, but a PDF viewer may open the other one.")
     print("        Read the signed file (--save-original writes it out).")
     sys.exit(2)
+if later_out and later_out["seal"] and not later_out["seal"]["before"]:
+    print("RESULT: THIS SEAL WAS CANCELLED. Its signature is valid, but its owner (or the provider) said not to trust its stamps from")
+    print(f"        {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(later_out['seal']['from']))}, and nothing proves this stamp was made before then.")
+    sys.exit(2)
 if reg_out and reg_out["ok"] is False:
     print("RESULT: THE NOTARY'S RING DOES NOT MATCH THIS SEAL.")
     for p in reg_out["problems"]:
@@ -383,6 +453,15 @@ if nz_out and nz_out.get("pages") and nz_out["pages"]["status"] == "differ":
     sys.exit(2)
 if notary_st == "lapsed":
     print("RESULT: THE NOTARY WAS NOT COMMISSIONED AT THE TIME" + (" OF THE REGISTRATION." if reg_out else " OF THIS SEAL."))
+    sys.exit(2)
+if later_out and later_out["registration"] and not later_out["registration"]["before"] and reg_out and reg_out["ok"]:
+    print("RESULT: VALID SIGNATURE, BUT THE SEAL'S REGISTRATION WAS CANCELLED from "
+          f"{time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime(later_out['registration']['from']))}, and nothing proves this stamp was made before then.")
+    print("        Do not rely on it as a registered seal.")
+    sys.exit(2)
+if later_out and later_out["replaced_by"]:
+    print("RESULT: VALID SIGNATURE, BUT REPLACED BY A LATER STAMP from the same public key (see REPLACED above).")
+    print("        Ask for the later stamped file.")
     sys.exit(2)
 if pages and pages["status"] == "differ":
     print("RESULT: THE PAGES IN THIS PDF ARE NOT THE SIGNED FILE.")
@@ -405,6 +484,10 @@ if pages and pages["status"] == "match":
 else:
     print("        The pages this PDF shows were not confirmed against the signed file: read the attached file.")
 print("        Read the attached file: it is exactly what was signed.")
+for rp in own_repl:                                     # 0.11.0
+    print(f"        It replaces an earlier stamp by this public key: {', '.join(x['name'] or x['sha'][:16] + '...' for x in rp['replaces'])} (see REPLACES above).")
+if later_out and later_out["seal"] and later_out["seal"]["before"]:
+    print("        Its seal was cancelled later; this stamp is proven made before the cancellation (see CANCELLED above).")
 confirmed = notary_st in ("enrolled", "sample")
 if reg_out and reg_out["ok"]:
     dd = reg_out["decl"]

@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v39 · release <span id="relCode">0.10.0</span> · format v0.5</div>
+    <div class="v">scanner v40 · release <span id="relCode">0.11.0</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -164,6 +164,7 @@ input[type=file] { display:none; }
       <div class="row hide" id="ck_nz"><div class="m" id="m_nz"></div><div class="v"><div class="k" id="k_nz"></div><div id="r_nz"></div>
         <a class="scan-btn primary hide" id="openNotarized" target="_blank" rel="noopener">Open the notarized document</a></div></div>
       <div class="row hide" id="ck_notary"><div class="m" id="m_notary"></div><div class="v"><div class="k" id="k_notary"></div><div id="r_notary"></div></div></div>
+      <div class="row hide" id="ck_later"><div class="m" id="m_later"></div><div class="v"><div class="k" id="k_later"></div><div id="r_later"></div></div></div>
       <div class="row hide" id="ck_files"><div class="m" id="m_files"></div><div class="v"><div class="k" id="k_files"></div><div id="r_files"></div></div></div>
       <div class="row"><div class="m" id="m_key"></div><div class="v"><div class="k" id="k_key"></div>
         <div id="r_signer"></div><div class="key hide" id="r_npub"></div>
@@ -223,7 +224,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.10.0";
+const RELEASE = "0.11.0";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -260,7 +261,7 @@ async function showResult(r, inside, src) {
   say("");
   sheet.classList.add("up");
   if (navigator.vibrate) navigator.vibrate(60);
-  current = { payload: p, fp: parsed.fp, keys: null, extraKeys: [], docs: [], picks: [], proofs: [], pngs: [], digest: DHV.hex(new Uint8Array(dg)),
+  current = { payload: p, fp: parsed.fp, keys: null, extraKeys: [], docs: [], picks: [], proofs: [], pngs: [], notices: [], digest: DHV.hex(new Uint8Array(dg)),
               tsText: $("r_ts").textContent, anchorN: (parsed.flags & 1) ? parsed.ts : null, ring: r.ring || (src && src.ring) || null, decl: null };
   $("r_signer").textContent = "Not found yet."; $("r_doc").textContent = "No document file loaded yet."; $("r_artbox").classList.add("hide");
   $("r_proof").textContent = "Not checked yet."; clearChecks(current);
@@ -438,8 +439,8 @@ async function registry() {
 function queryRelays(fp, ms) {
   const filter = typeof fp === "string" ? { kinds: [30078], "#f": [fp], limit: 20 } : fp;
   return new Promise(resolve => {
-    const found = new Map(), socks = []; let left = RELAYS.length, over = false;
-    const finish = () => { if (over) return; over = true; socks.forEach(w => { try { w.close(); } catch (e) {} }); resolve([...found.values()]); };
+    const found = new Map(), socks = []; let left = RELAYS.length, over = false, answered = 0;     // v40: .answered, relays that sent EOSE
+    const finish = () => { if (over) return; over = true; socks.forEach(w => { try { w.close(); } catch (e) {} }); resolve(Object.assign([...found.values()], { answered })); };
     const one = () => { if (--left <= 0) finish(); };
     setTimeout(finish, ms || 4000);
     for (const url of RELAYS) {
@@ -451,7 +452,7 @@ function queryRelays(fp, ms) {
       ws.onmessage = m => {
         try { const d = JSON.parse(m.data);
           if (d[0] === "EVENT" && d[1] === sub && d[2]) found.set(d[2].id, { ev: d[2], relay: url });
-          else if (d[0] === "EOSE" && d[1] === sub) { try { ws.close(); } catch (e) {} end(); }
+          else if (d[0] === "EOSE" && d[1] === sub) { answered++; try { ws.close(); } catch (e) {} end(); }
         } catch (e) {}
       };
       ws.onerror = end; ws.onclose = end;
@@ -530,8 +531,8 @@ const KEYS_HERE = " against the public keys saved on this phone and on digihan.o
 function mark(id, st) { const m = $(id); m.textContent = MARK[st] || ""; m.className = "m" + (st ? " " + st : ""); }
 function row(markId, textId, st, text) { mark(markId, st); $(textId).textContent = text; }
 function clearChecks(c) {
-  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages", "m_files", "m_reg", "m_nz", "m_notary"]) mark(id, "");
-  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "ck_files", "ck_reg", "ck_nz", "ck_notary", "openSigned", "openNotarized"]) $(id).classList.add("hide");
+  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages", "m_files", "m_reg", "m_nz", "m_notary", "m_later"]) mark(id, "");
+  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "ck_files", "ck_reg", "ck_nz", "ck_notary", "ck_later", "openSigned", "openNotarized"]) $(id).classList.add("hide");
   $("k_doc").textContent = "Signature in the seal's ring, checked with the public key, against the SHA-256 hash of the document file";
   $("k_key").textContent = "Public key" + KEYS_HERE;
   $("k_name").textContent = "Name in the public key's Nostr profile against the name file on that name's website";
@@ -565,8 +566,10 @@ async function showValid(c, k, r, docText, distinct, d) {
   const trust = await trustOf(pubHex);
   // the name is asked for alongside; the result does not wait for it (relays or the domain may be slow)
   const asked = trust && trust.kind === "sample" ? Promise.resolve(null) : signerName(pubHex).catch(() => null);
+  const relayNotices = queryRelays({ kinds: [30078], "#f": [c.fp], "#t": ["digihan-cancel", "digihan-replaces"], limit: 50 }, 4000).catch(() => []);
   const tw = await timeWindow(c, anchored);
   const pg = await pages, nt = await notarial;
+  const lv = await laterCheck(c, k, d, tw, relayNotices).catch(() => null);      // v40: cancelled, or replaced
   if (c !== current || c.shown !== run) return;
   if (anchored !== null) row("m_ts", "r_ts", "ok", "Match. Stamped no earlier than block " + num(anchored) + (tw.aTime ? ", mined " + utc(tw.aTime) : "") + ".");
   else row("m_ts", "r_ts", "none", c.tsText);
@@ -610,7 +613,12 @@ async function showValid(c, k, r, docText, distinct, d) {
     }
     if (pg && pg.status === "differ")            // v35: the signature is good, but the pages shown are not the signed file
       return verdict("bad", pg.headline, pg.why);
-    if (nt && nt.headline && !(level === "bad" && nt.kind !== "bad")) return verdict(nt.kind, nt.headline, nt.why || "");   // v37: the notary's ring, or a notarized document
+    if (lv && lv.kind === "bad") return verdict("bad", lv.headline, lv.why);   // v40: the seal was cancelled, and this stamp is not proven older
+    if (nt && nt.headline && !(level === "bad" && nt.kind !== "bad")) {   // v37: the notary's ring, or a notarized document
+      if (lv && lv.kind === "warn" && nt.kind === "ok") return verdict("warn", lv.headline, lv.why);
+      return verdict(nt.kind, nt.headline, nt.why || "");
+    }
+    if (lv && lv.kind === "warn" && level !== "bad") return verdict("warn", lv.headline, lv.why);
     if (distinct.length > 1) {                   // v14: different public keys with this public key id (the 8 bytes match, the keys do not)
       const others = distinct.filter(x => DHV.hex(x.pub) !== pubHex).map(x => DHV.npubEncode(x.pub) + " (from " + fromText(x) + ")");
       mark("m_key", "warn");
@@ -624,6 +632,57 @@ async function showValid(c, k, r, docText, distinct, d) {
   const nm = await asked;
   if (c !== current || c.shown !== run) return;
   render(nm, false);
+}
+// ---------------- v40: later notices (SPEC.md sections 16 and 17) ----------------
+// After a stamp, its seal's owner may publish that the seal's private key is cancelled, or that a later document
+// replaces this one; a notary may cancel a registration. They come from the Nostr relays (asked by public key id),
+// from files loaded with "Check against a document…", from inside the stamped file, and from the public registry of
+// notaries (which no relay and no thief can delete). A cancelled seal's stamps count only when a Bitcoin time proof
+// shows they were made before the cancellation: whoever holds a stolen private key can state any time.
+async function noticeIn(c, bytes) {
+  if (!bytes || bytes[0] !== 0x7b) return false;
+  let ev; try { ev = JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { return false; }
+  if (!(await DHR.readCancellation(ev)) && !(await DHR.readReplacement(ev))) return false;
+  if (!c.notices.some(x => x.id === ev.id)) c.notices.push(ev);
+  return true;
+}
+const REASON = { lost: "the private key, or a copy of it, was lost", stolen: "the private key was stolen or exposed", retired: "the seal is no longer used", other: "no reason given" };
+async function laterCheck(c, k, d, tw, relayNotices) {
+  const pubHex = DHV.hex(k.pub), docSha = d && d.sha ? DHV.hex(d.sha) : null;
+  const got = await relayNotices, relay = got.map(x => x.ev), reg = await notaryRegistry().catch(() => null);
+  const proven = tw && tw.later && Number.isFinite(tw.later.time) ? tw.later.time : null;
+  const o = await DHR.laterNotices({ pub: pubHex, docSha, decl: c.ring ? c.decl : null, provenBefore: proven, events: [...c.notices, ...relay], registryCancelled: reg ? reg.cancelled : null });
+  const own = [];                                  // the replacement notice carried inside this stamped file: what this stamp replaces
+  for (const ev of c.notices) { const r = await DHR.readReplacement(ev); if (r && r.by === pubHex && r.document === docSha) own.push(r); }
+  if (c !== current) return null;
+  $("ck_later").classList.remove("hide");
+  $("k_later").textContent = "Later notices from this public key (a cancellation, a replacement) on the Nostr relays" + (reg ? ", the public registry of notaries" : "") + (c.notices.length ? " and the files loaded" : "");
+  const lines = [], who = x => x.by === "registry" ? "the public registry of notaries records that it was cancelled" : x.by === "notary" ? "its notary cancelled it" : "its owner cancelled it";
+  for (const r of own) lines.push("This stamp replaces " + r.replaces.map(x => (x.name || "a document") + " (SHA-256 " + x.sha.slice(0, 16) + "…)").join(", ") + (r.reason ? ": " + r.reason : "") + ".");
+  let out = null, st = "ok";
+  if (o.seal) {
+    const when = utc(o.seal.from) + " (" + REASON[o.seal.reason] + ")";
+    if (o.seal.before) lines.push("Cancelled from " + when + "; " + who(o.seal) + ". This stamp is proven by Bitcoin to have been made before then.");
+    else {
+      st = "bad"; lines.push("Cancelled from " + when + "; " + who(o.seal) + ". This stamp is not proven to have been made before then.");
+      out = { kind: "bad", headline: "This seal was CANCELLED", why: "Its private key is not to be trusted from " + when + ", and nothing proves this stamp was made before then: whoever holds the private key can state any time. A Bitcoin time proof made before the cancellation would show it." };
+    }
+  }
+  if (o.registration && !o.registration.before) {
+    if (st === "ok") st = "warn";
+    lines.push("The registration was cancelled from " + utc(o.registration.from) + "; " + who(o.registration) + ".");
+    if (!out) out = { kind: "warn", headline: "Signature valid · registration CANCELLED", why: "The notary's registration of this seal no longer holds from " + utc(o.registration.from) + "." };
+  } else if (o.registration) lines.push("The registration was cancelled from " + utc(o.registration.from) + ", after this stamp was made (proven by Bitcoin).");
+  if (o.replacedBy.length) {
+    if (st === "ok") st = "warn";
+    const r = o.replacedBy[o.replacedBy.length - 1];
+    lines.push("Replaced: on " + utc(r.at) + " this seal's owner said a later document replaces this one (SHA-256 " + r.document.slice(0, 16) + "…)" + (r.reason ? ": " + r.reason : "") + ".");
+    if (!out) out = { kind: "warn", headline: "Signature valid · REPLACED by a later stamp", why: "This seal's owner says a later document replaces this one: ask the signer for the document with SHA-256 " + r.document + "." };
+  }
+  if (!lines.length) row("m_later", "r_later", "none", got.answered ? "None found." : "None found" + (c.notices.length || reg ? " in what was checked" : "")
+    + ". No relay answered, so a cancellation published there could not be looked for.");
+  else row("m_later", "r_later", st === "ok" ? "ok" : st, lines.join(" "));
+  return out;
 }
 // v35: the signed file itself, and the pages around it. A stamped PDF or a stamped picture shows a copy for reading;
 // only the file attached inside it is signed, and the copy could be changed without touching the seal or that file.
@@ -774,7 +833,7 @@ async function filesCheck(c, d, k, r, L) {
     const sha = f.bytes ? DHV.hex(await DHV.sha256(f.bytes)) : null;
     if (sha && sha === DHV.hex(d.sha)) { add("the signed file"); continue; }
     const e = evs.find(x => x[0] === f);
-    if (e) { add(DHV.isStampEvent(e[1]) ? "the stamp record" : "the signer's registration record"); continue; }
+    if (e) { const dd = DHV.tag(e[1], "d") || ""; add(/^digihan-replaces:/.test(dd) ? "the replacement notice" : /^digihan-cancel:/.test(dd) ? "the cancellation" : DHV.isStampEvent(e[1]) ? "the stamp record" : "the signer's registration record"); continue; }
     if (sha && centers.has(sha)) { add("the seal's artwork"); continue; }
     if (f.bytes && DHO.isProof(f.bytes)) { try { const p = await DHO.load(f.bytes); if (DHV.hex(p.digest) === payloadSha) { add("the time proof"); continue; } } catch (e2) {} }
     if (f.bytes && c.ring && DHR.isDeclaration(f.bytes) && (await DHR.checkRegistration(c.ring, f.bytes, { pub: k.pub })).ok) { add("the notary's declaration"); continue; }   // v37
@@ -834,7 +893,8 @@ const PROVIDER = null;                           // the provider's public key (h
 let notaryCache;
 // v39: the registry as the provider published it: the signed event itself, copied on this site (notaries.json), and on
 // Nostr relays; the newest one with a valid signature by PROVIDER counts. Neither the site nor a relay can change it.
-async function notaryList() {
+// v40: with the seals and registrations the provider recorded as cancelled
+async function notaryRegistry() {
   if (notaryCache !== undefined) return notaryCache;
   if (!PROVIDER) return (notaryCache = null);
   const evs = [];
@@ -842,11 +902,12 @@ async function notaryList() {
   for (const { ev } of await queryRelays({ kinds: [30078], authors: [PROVIDER], "#d": ["digihan-notaries"], limit: 5 }, 4000)) evs.push(ev);
   let best = null;
   for (const ev of evs) {
-    const n = await DHR.verifyRegistry(ev, PROVIDER).catch(() => null);
+    const n = await DHR.readRegistry(ev, PROVIDER).catch(() => null);
     if (n && (!best || ev.created_at > best.t)) best = { t: ev.created_at, n };
   }
   return (notaryCache = best ? best.n : null);
 }
+async function notaryList() { const r = await notaryRegistry(); return r ? r.notaries : null; }
 const day = t => utc(t).slice(0, 10);
 async function notaryRow(c, pubHex, time, what, dated) {
   const reg = await registry(), st = await DHR.notaryStatus(pubHex, time, await notaryList(), reg.entries || {}), e = st.entry || {};
@@ -1058,6 +1119,7 @@ $("docIn").addEventListener("change", async ev => {
   const bytes = new Uint8Array(await f.arrayBuffer()), c = current;
   if (DHO.isProof(bytes)) { c.proofs.push({ bytes, from: f.name }); runCheck(); return; }   // a .ots time proof
   if (DHR.isDeclaration(bytes)) { c.decl = bytes; runCheck(); return; }                   // v37: a registered seal's declaration
+  if (await noticeIn(c, bytes)) { runCheck(); return; }                                    // v40: a cancellation or a replacement notice
   if (await addKeyFrom(c, bytes, "the registration file " + f.name)) { runCheck(); return; }  // a registration.json
   const pick = { name: f.name, docs: [{ name: f.name, sha: await DHV.sha256(bytes), bytes }] };   // v23: checked by itself (v37: a certificate PDF is opened)
   const box = { name: f.name, bytes, signedName: pdfSignedName(bytes) };              // v35: where the signed file came from
@@ -1197,6 +1259,9 @@ async function checkStampedPdf2(f, b) {
 async function useInside(c, list, from, into, container) {
   into = into || c.docs;
   list = list.filter(a => { if (DHR.isDeclaration(a)) { c.decl = a; return false; } return true; });   // v37: a registered seal's declaration
+  const rest = [];                                    // v40: a cancellation or a replacement notice
+  for (const a of list) { if (await noticeIn(c, a)) continue; rest.push(a); }
+  list = rest;
   for (const a of list) {
     if (DHO.isProof(a)) c.proofs.push({ bytes: a, from: "the proof inside " + from });
     else if (await addKeyFrom(c, a, "the registration inside " + from)) continue;

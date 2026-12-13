@@ -6,7 +6,7 @@
 "use strict";
 
 const DHS = (() => {
-  const RELEASE = "0.10.0";        // the page compares this with its own release: an older copy of this file shows up
+  const RELEASE = "0.11.0";        // the page compares this with its own release: an older copy of this file shows up
   const { hex, unhex, sha256, taggedHash, schnorrVerify, npubEncode, fingerprint } = DHV;
   const { P, N, G, mod, mul, affine, toInt, toBytes32 } = DHV.curve;
   const enc = new TextEncoder();
@@ -276,11 +276,18 @@ const DHS = (() => {
   // an older key file, to be re-encrypted with the current method after a successful unlock
   const needsUpgrade = kf => kf.format === "digihan-keyfile-v1" && kf.kdf !== "argon2id";
 
-  // release 0.9.0: the declaration's canonical bytes (keys sorted at every level, no spaces, UTF-8; SPEC.md 15.1)
-  const sortDeep = o => o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).sort().reduce((a, k) => (a[k] = sortDeep(o[k]), a), {}) : o;
-  const canonical = o => enc.encode(JSON.stringify(sortDeep(o)));
+  // release 0.9.0: the declaration's canonical bytes; release 0.11.0: the profile is named digihan-canonical-json/1
+  // (SPEC.md 15.1): keys (ASCII) sorted at every level, objects inside arrays too; no spaces; UTF-8, not escaped;
+  // integers only. Release 0.11.0 also sorts objects inside arrays (the declaration has none, so its bytes are unchanged).
+  const CANONICAL = "digihan-canonical-json/1";
+  const sortDeep = o => Array.isArray(o) ? o.map(sortDeep) : o && typeof o === "object" ? Object.keys(o).sort().reduce((a, k) => (a[k] = sortDeep(o[k]), a), {}) : o;
+  const canonical = o => {
+    const bad = v => typeof v === "number" ? !Number.isSafeInteger(v) : typeof v === "string" ? /[\ud800-\udbff](?![\udc00-\udfff])|(?:^|[^\ud800-\udbff])[\udc00-\udfff]/.test(v) : Array.isArray(v) ? v.some(bad) : v && typeof v === "object" ? Object.keys(v).some(k => /[^\x00-\x7f]/.test(k) || bad(v[k])) : false;
+    if (bad(o)) throw new Error(CANONICAL + ": integers only, ASCII keys, no lone surrogates");
+    return enc.encode(JSON.stringify(sortDeep(o)));
+  };
 
-  return { NSYM, GEOM, REG_GEOM, KIND_MM, geometryOf, rsEncode, buildStream, sealSize, drawSeal, drawStamp, canonical, pubFromSecret, schnorrSign, newSecret, sealPayload,
+  return { NSYM, GEOM, REG_GEOM, KIND_MM, geometryOf, rsEncode, buildStream, sealSize, drawSeal, drawStamp, canonical, CANONICAL, pubFromSecret, schnorrSign, newSecret, sealPayload,
            sealMessage, assemble, signedStamp, draftRegistration, finishRegistration, registration, readPublicKey,
            lockKey, unlockKey, needsUpgrade, ARGON, b64, unb64, npubEncode, RELEASE };
 })();
