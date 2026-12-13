@@ -311,6 +311,7 @@ html { scrollbar-gutter: stable; }
     <label class="field" id="angleField">Seal angle: <b id="angleOut">0°</b><input type="range" id="overlayAngle" min="-15" max="15" step="1" value="0" aria-describedby="angleHelp"><small id="angleHelp" class="range-ends"><span>−15° (anticlockwise)</span><span>+15° (clockwise)</span></small></label>
     <label class="check"><input type="checkbox" id="optClear"><span>Transparent background<small>No white disc behind the seal: the picture shows between its dots. The page checks that the seal still reads on this picture; where it does not, it puts a frosted disc behind the seal, or the white disc, and says so.</small></span></label>
   </div>
+  <label class="check hide" id="regOpt"><input type="checkbox" id="optReg" checked><span>Show it as a registered seal (Jitsuin)<small id="regOptText">The notary's ring is drawn around the seal, and the notary's declaration is attached. The declaration names you as the notary checked you.</small></span></label>
   <label class="check"><input type="checkbox" id="optSite"><span>Add the website below the seal<small>https://digihan.org in small type under the seal, in the PDF and in the stamped picture, so whoever sees the seal knows where to check it.</small></span></label>
   <label class="check"><input type="checkbox" id="optAnchor" checked><span>Prove it was stamped no earlier than the latest Bitcoin block<small>The block's hash goes into the signature.</small></span></label>
   <label class="check"><input type="checkbox" id="optStamp" checked><span>Start the proof that it was stamped no later than a Bitcoin block<small>OpenTimestamps. It is finished in step 3, a few hours later.</small></span></label>
@@ -393,7 +394,7 @@ html { scrollbar-gutter: stable; }
   </div>
 </section>
 
-<footer>stamping page v32 · release <span id="relCode">0.8.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>stamping page v33 · release <span id="relCode">0.9.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <input type="file" id="artImageIn" accept="image/*">
@@ -425,11 +426,18 @@ html { scrollbar-gutter: stable; }
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
 const ART_PX = 600, DPMM = 24, MM = 72 / 25.4, SEAL_MM = 45;
+// v33 (release 0.9.0): what this seal draws (SPEC.md section 15): "notary", a notary's seal (black, a ridged edge;
+// its details saved on the Register a seal page); "registered", the notary's ring around the seal (a seal registered
+// there, when the person chose to show it); or "seal"
+const kindOf = kf => kf.notary ? "notary" : kf.registered ? "registered" : "seal";
+const stampKind = () => !key ? "seal" : key.kf.notary ? "notary" : key.kf.registered && $("optReg").checked ? "registered" : "seal";
+const regShown = () => !!(key && key.kf.registered && $("optReg").checked);
+const regRing = kf => kf.registered ? DHV.unhex(kf.registered.ring) : null;
 const SITE_URL = "https://digihan.org";     // v19: shown under the seal when "Add the website below the seal" is ticked
 // v17: the page and the code it loaded must come from one release. A phone keeps a copy of the code for
 // offline use, and an open tab keeps the code it opened with; an older copy is named here, plainly,
 // instead of failing later. dhseal.js before release 0.6.2 has no RELEASE.
-const RELEASE = "0.8.0";
+const RELEASE = "0.9.0";
 if (DHS.RELEASE !== RELEASE || typeof DHP === "undefined" || DHP.RELEASE !== RELEASE) {   // v21: publish.js too
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE !== RELEASE ? DHS.RELEASE || "an older release" : typeof DHP === "undefined" ? "publish.js missing" : "publish.js " + DHP.RELEASE) + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code (" + (DHS.RELEASE !== RELEASE ? (DHS.RELEASE ? "release " + DHS.RELEASE : "from before release 0.6.2") : typeof DHP === "undefined" ? "without publish.js" : "publish.js of release " + DHP.RELEASE) +
@@ -471,9 +479,9 @@ async function makeArtPng() {
   return new Uint8Array(await (await new Promise(r => cv.toBlob(r, "image/png"))).arrayBuffer());
 }
 async function pngImage(png) { return createImageBitmap(new Blob([png], { type: "image/png" })); }
-function preview(canvas, art, payload) {
-  const dpmm = 8, S = DHS.sealSize(dpmm); canvas.width = canvas.height = S;
-  DHS.drawSeal(canvas.getContext("2d"), payload || new Uint8Array(78).map((_, i) => (i * 97 + 31) % 256), art, dpmm);
+function preview(canvas, art, payload, kind, ring) {
+  const dpmm = 8, S = DHS.sealSize(dpmm, kind); canvas.width = canvas.height = S;
+  DHS.drawStamp(canvas.getContext("2d"), payload || new Uint8Array(78).map((_, i) => (i * 97 + 31) % 256), art, dpmm, { kind, ring });
 }
 let artTimer = 0;
 async function refreshArtPreview() { preview($("artPreview"), await pngImage(await makeArtPng())); }
@@ -539,6 +547,13 @@ const Seals = (() => {
     },
     async del(pk) { if (db) await run("seals", "readwrite", s => s.delete(pk)); else mem.seals.delete(pk); },
     async current() { return db ? (await run("meta", "readonly", s => s.get("current"))) || null : mem.current; },
+    // v33: a file handed from another page of this site (the Register a seal page's certificate), taken once
+    async takeHandoff() {
+      if (!db) return null;
+      const h = (await run("meta", "readonly", s => s.get("handoff"))) || null;
+      if (h) await run("meta", "readwrite", s => s.delete("handoff"));
+      return h;
+    },
     async setCurrent(pk) { if (db) await run("meta", "readwrite", s => pk ? s.put(pk, "current") : s.delete("current")); else mem.current = pk; },
   };
   return api;
@@ -594,7 +609,14 @@ async function useKey(kf) {
   const fp = await DHV.fingerprint(pub);
   $("keyId").textContent = fp.replace(/(.{4})(?=.)/g, "$1 "); $("keyId").dataset.copy = fp;
   const npub = DHV.npubEncode(pub); $("keyNpub").textContent = npub; $("keyNpub").dataset.copy = npub;
-  preview($("keyPreview"), key.art);
+  preview($("keyPreview"), key.art, null, kindOf(kf), regRing(kf));
+  // v33: a registered seal's choice in step 2, with the name the notary checked
+  $("regOpt").classList.toggle("hide", !kf.registered);
+  if (kf.registered) try {
+    const d = JSON.parse(kf.registered.declaration);
+    $("regOptText").textContent = "The notary's ring is drawn around the seal, and the notary's declaration is attached. It names you"
+      + (d.name ? " as " + d.name : "") + ", registered by " + ((d.notary && d.notary.name) || "the notary") + " on " + utc(d.time).slice(0, 10) + ".";
+  } catch (e) {}
   $("noKey").classList.add("hide"); $("haveKey").classList.remove("hide");
   const rec = await Seals.get(kf.pubkey); key.nostr = (rec && rec.nostr) || null;
   key.name = (rec && rec.name) || null;
@@ -1194,15 +1216,18 @@ function steps(list) {      // v8: a checkmark for each step done, moving dots o
 function stopSteps() { for (const li of $("sealSteps").querySelectorAll("li.now")) { li.classList.remove("now"); li.classList.add("stopped"); const d = li.querySelector(".dots"); if (d) d.remove(); } }
 const ascii = s => String(s).replace(/[^\x20-\x7e]/g, "?");
 // the seal drawn at print size, then read back as a scanner would before it is used
-async function drawAndCheck(payload) {
-  const S = DHS.sealSize(DPMM), cv = document.createElement("canvas"); cv.width = cv.height = S;
-  DHS.drawSeal(cv.getContext("2d"), payload, key.art, DPMM);
-  const F = 900, chk = document.createElement("canvas"); chk.width = chk.height = F;
-  const g = chk.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, F, F); g.drawImage(cv, 150, 150, 600, 600);
+async function drawAndCheck(payload, kind) {
+  const ring = kind === "registered" ? regRing(key.kf) : null;
+  const S = DHS.sealSize(DPMM, kind), cv = document.createElement("canvas"); cv.width = cv.height = S;
+  DHS.drawStamp(cv.getContext("2d"), payload, key.art, DPMM, { kind, ring });
+  // the seal at 600 pixels across 45 mm, as before; v33: the picture is larger with a ring or a ridged edge
+  const P = Math.round(600 * DHS.KIND_MM[kind] / 45), F = P + 300, chk = document.createElement("canvas"); chk.width = chk.height = F;
+  const g = chk.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, F, F); g.drawImage(cv, 150, 150, P, P);
   const d = g.getImageData(0, 0, F, F).data, gray = new Uint8Array(F * F);
   for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0;
-  const r = decodeGray(gray, F, F);
+  const r = kind === "seal" ? decodeGray(gray, F, F) : decodePhoto(gray, F, F);
   if (!r || DHV.hex(r.data) !== DHV.hex(payload)) throw new Error("The drawn seal did not read back. Nothing was saved.");
+  if (ring) { const o = decodeRegistration(gray, F, F, r); if (!o || DHV.hex(o.data) !== DHV.hex(ring)) throw new Error("The notary's ring did not read back. Nothing was saved."); }
   return new Uint8Array(await (await new Promise(res => cv.toBlob(res, "image/png"))).arrayBuffer());
 }
 async function buildPdf(o) {
@@ -1213,14 +1238,19 @@ async function buildPdf(o) {
   const size = src ? src.getPage(0).getSize() : { width: 612, height: 792 };
   const W = size.width, H = size.height, page = out.addPage([W, H]);
   const bold = await out.embedFont(StandardFonts.HelveticaBold), font = await out.embedFont(StandardFonts.Helvetica);
-  page.drawText("DigiHan seal", { x: 25 * MM, y: H - 28 * MM, size: 15, font: bold, color: rgb(.14, .13, .11) });
-  const xmm = (W / MM - SEAL_MM) / 2, ymm = H / MM - 30 - SEAL_MM - 15;      // centred low, 15 mm clear around
-  page.drawImage(await out.embedPng(o.sealPng), { x: xmm * MM, y: H - (ymm + SEAL_MM) * MM, width: SEAL_MM * MM, height: SEAL_MM * MM });
+  // v33: the picture is 45 mm, 61 mm with the notary's ring around the seal, 48.5 mm with a notary's ridged edge;
+  // DigiHanSealBox records the picture's box (SPEC.md section 15)
+  const kind = o.kind || "seal", PIC_MM = DHS.KIND_MM[kind] || SEAL_MM, reg = kind === "registered" || regShown();
+  let certificate = false;
+  if (src) try { certificate = attachments(src).list.some(a => { try { return JSON.parse(new TextDecoder().decode(a.bytes)).format === "digihan-certificate-v1"; } catch (e) { return false; } }); } catch (e) {}
+  page.drawText(kind === "notary" ? "DigiHan seal: a notary's seal" : reg ? "DigiHan seal: a registered seal (Jitsuin)" : "DigiHan seal", { x: 25 * MM, y: H - 28 * MM, size: 15, font: bold, color: rgb(.14, .13, .11) });
+  const xmm = (W / MM - PIC_MM) / 2, ymm = H / MM - 30 - PIC_MM - 15;      // centred low, 15 mm clear around
+  page.drawImage(await out.embedPng(o.sealPng), { x: xmm * MM, y: H - (ymm + PIC_MM) * MM, width: PIC_MM * MM, height: PIC_MM * MM });
   // v19: the website under the seal, if asked: a link, its top 6 mm below the seal, so the clear space recorded
   // for readers (DigiHanSealBox) becomes 5 mm instead of 15 (the spec asks for at least 3)
   let clear = 15;
   if (o.site) {
-    const t = SITE_URL, size = 9, tw = font.widthOfTextAtSize(t, size), x = (W - tw) / 2, y = H - (ymm + SEAL_MM + 8.5) * MM;
+    const t = SITE_URL, size = 9, tw = font.widthOfTextAtSize(t, size), x = (W - tw) / 2, y = H - (ymm + PIC_MM + 8.5) * MM;
     page.drawText(t, { x, y, size, font, color: rgb(.42, .4, .38) });
     const link = out.context.register(out.context.obj({ Type: "Annot", Subtype: "Link", Rect: [x, y - 2, x + tw, y + size], Border: [0, 0, 0],
       A: { Type: "Action", S: "URI", URI: PDFString.of(SITE_URL) } }));
@@ -1247,19 +1277,24 @@ async function buildPdf(o) {
     "The seal below is calculated from the attached file's exact bytes.",
     "To check: open digihan.org/scan, scan the seal, then pick this PDF.",
     o.stampEvent ? "Signed with a Nostr signer: the signature is over a Nostr stamp event, attached as digihan-stamp.json." : "",
-    "DigiHan format v0.5. It proves which public key's private key signed these exact bytes; it is not a notarization."].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "" && i > 3));
+    reg ? "Registered seal: the notary's ring around the seal signs the notary's declaration, attached as digihan-declaration.json." : "",
+    certificate ? "This is a notary's certificate: the person's stamped file is attached inside the attached certificate, unchanged." : "",
+    certificate ? "DigiHan format v0.5. It proves which public key's private key signed these exact bytes. Who is a notary: see digihan.org."
+      : "DigiHan format v0.5. It proves which public key's private key signed these exact bytes; it is not a notarization."].filter((l, i, a) => l !== "" || (i > 0 && a[i - 1] !== "" && i > 3));
   lines.forEach((t, i) => page.drawText(t, { x: 25 * MM, y: H - 40 * MM - i * 5.2 * MM, size: 9.5, font, color: rgb(.14, .13, .11) }));
   const now = new Date();
   await out.attach(o.doc.bytes, o.doc.name, { mimeType: o.doc.type, description: "The original file, exact bytes", creationDate: now, modificationDate: now });
   await out.attach(enc.encode(JSON.stringify(key.reg)), "digihan-registration.json", { mimeType: "application/json", description: "The signer's registration record", creationDate: now, modificationDate: now });
   await out.attach(key.png, "digihan-center.png", { mimeType: "image/png", description: "The seal's registered center artwork", creationDate: now, modificationDate: now });
   if (o.stampEvent) await out.attach(enc.encode(JSON.stringify(o.stampEvent)), "digihan-stamp.json", { mimeType: "application/json", description: "The signed Nostr stamp event (payload version 2)", creationDate: now, modificationDate: now });
+  if (reg) await out.attach(enc.encode(key.kf.registered.declaration), "digihan-declaration.json", { mimeType: "application/json", description: "The notary's declaration that registers this seal", creationDate: now, modificationDate: now });   // v33
   if (o.proof) await out.attach(o.proof, "seal.ots", { mimeType: "application/octet-stream", description: "OpenTimestamps proof for the seal", creationDate: now, modificationDate: now });
   out.setTitle("DigiHan seal: " + o.doc.name); out.setProducer("DigiHan stamping page v22 (format v0.5)");
   const info = out.getInfoDict(), set = (k, v) => info.set(PDFName.of(k), v);
   set("DigiHanPayload", PDFString.of(DHV.hex(o.payload))); set("DigiHanSealedFile", PDFHexString.fromText(o.doc.name));
   set("DigiHanRegistration", PDFString.of("digihan-registration.json")); set("DigiHanSealPage", PDFString.of("1"));
-  set("DigiHanSealBox", PDFString.of(`${xmm.toFixed(2)},${ymm.toFixed(2)},${SEAL_MM.toFixed(1)},${clear}`));
+  set("DigiHanSealBox", PDFString.of(`${xmm.toFixed(2)},${ymm.toFixed(2)},${PIC_MM.toFixed(1)},${clear}`));
+  if (reg) set("DigiHanRegistrationRing", PDFString.of(key.kf.registered.ring));   // v33: the notary's ring (SPEC.md 15.3)
   set("DigiHanFormat", PDFString.of("DigiHan format v0.5, cover sheet, doc tier 1 (byte-exact)"));
   if (o.publish) set("DigiHanPublish", PDFString.of("blossom"));   // v21: this file is being made public (SPEC.md 13.2)
   return out.save({ useObjectStreams: false });
@@ -1292,6 +1327,8 @@ $("doSeal").addEventListener("click", async () => {
       // v4: an older key file (PBKDF2) is re-encrypted with Argon2id now that the password is known to be right
       if (DHS.needsUpgrade(key.kf)) try {
         const kf2 = await DHS.lockKey(sk, key.pub, pw, key.png, key.reg);
+        if (key.kf.registered) kf2.registered = key.kf.registered;           // v33
+        if (key.kf.notary) kf2.notary = key.kf.notary;
         if (await Seals.get(kf2.pubkey)) try { await Seals.put(kf2); } catch (e) {}
         key.kf = kf2; rekeyed = true;
         show($("keyMsg"), "warn", "Your private key file was re-encrypted with a stronger method (Argon2id). Tap “Save private key file” to replace "
@@ -1377,7 +1414,7 @@ async function finishSeal(payload, stampEvent) {
   let ownSigner = null;
   try {
     done(k++);                                             // signed
-    const sealPng = await drawAndCheck(payload); done(k++);
+    const kind = stampKind(), sealPng = await drawAndCheck(payload, kind); done(k++);
     let proof = null, stampNote = "";
     if (wantStamp) {
       try { proof = (await DHO.stamp(payload)).bytes; } catch (e) { stampNote = " The timestamp proof could not be started now (" + e.message + "); step 3 can start it later."; }
@@ -1386,7 +1423,7 @@ async function finishSeal(payload, stampEvent) {
     const fp = await DHV.fingerprint(key.pub), npub = DHV.npubEncode(key.pub);
     const isPdf = /^%PDF/.test(new TextDecoder("latin1").decode(doc.bytes.slice(0, 5)));
     const site = $("optSite").checked;                       // v19
-    const pdf = await buildPdf({ doc, isPdf, docHash, payload, ts, anchor, proof, sealPng, fp, npub, stampEvent, site, publish: pubOpt.blossom }); done(k++);
+    const pdf = await buildPdf({ doc, isPdf, docHash, payload, ts, anchor, proof, sealPng, fp, npub, stampEvent, site, publish: pubOpt.blossom, kind }); done(k++);
     const base = doc.name.replace(/\.[^.]+$/, "") || "document";
     $("sealDl").href = save(pdf, base + "_stamped.pdf", "application/pdf"); $("sealDl").download = base + "_stamped.pdf";
     $("sealImg").src = URL.createObjectURL(new Blob([sealPng], { type: "image/png" }));
@@ -1400,6 +1437,7 @@ async function finishSeal(payload, stampEvent) {
         $("overlayDl").href = u; $("overlayDl").download = base + "_stamped." + pic.ext; $("overlayRow").classList.remove("hide");
         $("overlayImg").src = u; $("overlayImg").classList.remove("hide");
         if (pic.note) overlayNote = pic.note;                                           // v19: shown as a warning
+        if (kind !== "seal") overlayNote += " The stamped picture shows the plain seal; the stamped PDF shows " + (kind === "notary" ? "the notary's seal." : "the notary's ring.");   // v33
       } catch (e) { overlayNote = " " + e.message; }
       done(k++);
     }
@@ -1957,6 +1995,16 @@ $("finishIn").addEventListener("change", async ev => {
   if (r) try { await useKey(r.kf); await Seals.setCurrent(r.pubkey); } catch (e) {}
   await renderSeals();
   if (!key) refreshArtPreview();
+  // v33: a notary's certificate made on the Register a seal page, handed here to be stamped with the notary's seal
+  const h = await Seals.takeHandoff();
+  if (h && h.bytes && Date.now() - h.at < 3600000) {
+    if (h.pubkey && (!key || key.kf.pubkey !== h.pubkey)) { const n = await Seals.get(h.pubkey); if (n) try { await useKey(n.kf); await Seals.setCurrent(n.pubkey); await renderSeals(); } catch (e) {} }
+    doc = { name: h.name, type: "application/pdf", bytes: h.bytes }; resetPublish();
+    $("docName").textContent = h.name + " · " + num(doc.bytes.length) + " bytes · the certificate you made on Register a seal";
+    $("pngOpt").classList.add("hide");
+    show($("sealMsg"), "warn", "The notary's certificate is ready. Stamp it now with your notary's seal: a scanner checks that the certificate's time and the seal's time are within an hour.");
+    $("sealCard").scrollIntoView({ block: "start" });
+  }
 })();
 </script>
 </body>

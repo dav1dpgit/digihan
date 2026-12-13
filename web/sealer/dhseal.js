@@ -6,7 +6,7 @@
 "use strict";
 
 const DHS = (() => {
-  const RELEASE = "0.8.0";         // the page compares this with its own release: an older copy of this file shows up
+  const RELEASE = "0.9.0";         // the page compares this with its own release: an older copy of this file shows up
   const { hex, unhex, sha256, taggedHash, schnorrVerify, npubEncode, fingerprint } = DHV;
   const { P, N, G, mod, mul, affine, toInt, toBytes32 } = DHV.curve;
   const enc = new TextEncoder();
@@ -54,15 +54,59 @@ const DHS = (() => {
     for (const b of cw) for (let k = 7; k >= 0; k--) bits.push((b >> k) & 1);
     return Uint8Array.from(bits);
   }
+  // release 0.9.0: any geometry, as python/digihan.py Geometry(d, n_tracks, module): the notary's ring around a
+  // registered seal is Geometry(58.2, 4, 0.6) (SPEC.md 15.3)
+  function geometryOf(d, nTracks, module) {
+    const g = { d, nTracks, module };
+    g.rRimOut = d / 2; g.rRimIn = g.rRimOut - 0.9; g.rBandOut = g.rRimIn - 0.5; g.trackH = module * 1.15;
+    g.rBandIn = g.rBandOut - nTracks * g.trackH; g.rLocOut = g.rBandIn - 0.4; g.rLocator = g.rLocOut - 0.7;
+    g.rCenter = g.rLocator - 1.2;
+    g.trackR = Array.from({ length: nTracks }, (_, i) => g.rBandIn + (i + 0.5) * g.trackH);
+    g.cells = g.trackR.map(r => Math.floor(2 * Math.PI * r / module));
+    return g;
+  }
+  const REG_GEOM = geometryOf(58.2, 4, 0.6);
+  const VERMILION = "rgb(178,56,44)", SUMI = "rgb(34,34,38)";
+  // the picture's size in mm: a seal 45; a registered seal (the notary's ring around it) 61; a notary's seal (a
+  // ridged edge) 48.5. The canvas must be sealSize(dpmm, kind) square.
+  const KIND_MM = { seal: 45, registered: 61, notary: 48.5 };
+  const sealSize = (dpmm, kind) => Math.ceil((KIND_MM[kind] || 45) * dpmm) + 8;
   // drawSeal(ctx, payload, art, dpmm): white paper, vermilion ink, the center art inside its free zone.
   // art = an image or canvas (drawn to fill the center circle), or null. The canvas must be sealSize(dpmm) square.
-  const sealSize = dpmm => Math.ceil(45 * dpmm) + 8;
   // paper: the colour under the ink, or null for none (release 0.6.5: a seal with a transparent background)
-  function drawSeal(ctx, payload, art, dpmm, ink = "rgb(178,56,44)", paper = "#fff") {
-    const g = GEOM, S = sealSize(dpmm), c = S / 2, mm = v => v * dpmm, stream = buildStream(payload);
+  function drawSeal(ctx, payload, art, dpmm, ink = VERMILION, paper = "#fff") {
+    const S = sealSize(dpmm);
     ctx.save();
     if (paper) { ctx.fillStyle = paper; ctx.fillRect(0, 0, S, S); }
-    const disc = (r, fill) => { ctx.beginPath(); ctx.arc(c, c, mm(r), 0, 2 * Math.PI); ctx.fillStyle = fill; ctx.fill(); };
+    drawRing(ctx, S / 2, payload, GEOM, dpmm, ink, art);
+    ctx.restore();
+    return S;
+  }
+  // release 0.9.0: drawStamp(ctx, payload, art, dpmm, {kind, ring, paper}): kind "seal" (as drawSeal), "registered"
+  // (ring: the notary's 78 bytes, drawn around the seal in black), or "notary" (black, with a ridged edge fused to
+  // the rim, as a notary's metal stamp; SPEC.md 15.5). The canvas must be sealSize(dpmm, kind) square.
+  function drawStamp(ctx, payload, art, dpmm, o = {}) {
+    const kind = o.kind || "seal", S = sealSize(dpmm, kind), c = S / 2, mm = v => v * dpmm, paper = o.paper === undefined ? "#fff" : o.paper;
+    ctx.save();
+    if (paper) { ctx.fillStyle = paper; ctx.fillRect(0, 0, S, S); }
+    if (kind === "registered") drawRing(ctx, c, o.ring, REG_GEOM, dpmm, SUMI, null);
+    if (kind === "notary") {                                 // 240 shallow ridges, 22.45 to 22.9 mm, fused to the rim
+      const n = 240, rTip = GEOM.rRimOut + 0.4, rBase = GEOM.rRimOut - 0.05;
+      ctx.beginPath();
+      for (let i = 0; i < 2 * n; i++) {
+        const a = 2 * Math.PI * i / (2 * n) - Math.PI / 2, r = mm(i % 2 === 0 ? rTip : rBase);
+        if (i) ctx.lineTo(c + r * Math.cos(a), c + r * Math.sin(a)); else ctx.moveTo(c + r * Math.cos(a), c + r * Math.sin(a));
+      }
+      ctx.closePath(); ctx.arc(c, c, mm(rBase - 0.05), 0, 2 * Math.PI, true); ctx.fillStyle = SUMI; ctx.fill("evenodd");
+    }
+    drawRing(ctx, c, payload, GEOM, dpmm, kind === "notary" ? SUMI : VERMILION, art);
+    ctx.restore();
+    return S;
+  }
+  // one ring of data at the centre c: the rim, the tracks, the locator ring, the bridges; then the art, if any
+  function drawRing(ctx, c, payload, g, dpmm, ink, art) {
+    const mm = v => v * dpmm, stream = buildStream(payload);
+    ctx.save();
     const ring = (rIn, rOut) => { ctx.beginPath(); ctx.arc(c, c, mm(rOut), 0, 2 * Math.PI); ctx.arc(c, c, mm(rIn), 0, 2 * Math.PI, true); ctx.fillStyle = ink; ctx.fill(); };
     ring(g.rRimIn, g.rRimOut);
     let k = 0;
@@ -91,7 +135,6 @@ const DHS = (() => {
       ctx.drawImage(art, c - side / 2, c - side / 2, side, side);
     }
     ctx.restore();
-    return S;
   }
 
   // ---- BIP340 ----
@@ -233,7 +276,11 @@ const DHS = (() => {
   // an older key file, to be re-encrypted with the current method after a successful unlock
   const needsUpgrade = kf => kf.format === "digihan-keyfile-v1" && kf.kdf !== "argon2id";
 
-  return { NSYM, GEOM, rsEncode, buildStream, sealSize, drawSeal, pubFromSecret, schnorrSign, newSecret, sealPayload,
+  // release 0.9.0: the declaration's canonical bytes (keys sorted at every level, no spaces, UTF-8; SPEC.md 15.1)
+  const sortDeep = o => o && typeof o === "object" && !Array.isArray(o) ? Object.keys(o).sort().reduce((a, k) => (a[k] = sortDeep(o[k]), a), {}) : o;
+  const canonical = o => enc.encode(JSON.stringify(sortDeep(o)));
+
+  return { NSYM, GEOM, REG_GEOM, KIND_MM, geometryOf, rsEncode, buildStream, sealSize, drawSeal, drawStamp, canonical, pubFromSecret, schnorrSign, newSecret, sealPayload,
            sealMessage, assemble, signedStamp, draftRegistration, finishRegistration, registration, readPublicKey,
            lockKey, unlockKey, needsUpgrade, ARGON, b64, unb64, npubEncode, RELEASE };
 })();

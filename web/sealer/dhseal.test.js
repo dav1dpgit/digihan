@@ -83,7 +83,20 @@ const h2b = h => Uint8Array.from(Buffer.from(h, "hex")), b2h = b => Buffer.from(
   }
   const src = require("fs").readFileSync(__dirname + "/dhseal.js", "utf8").replace(/\/\/.*$/gm, "");
   assert.ok(!/fromCharCode\s*\(\s*\.\.\.|fromCharCode\.apply/.test(src), "dhseal.js hands bytes to fromCharCode as arguments"); n++;
-  assert.strictEqual(DHS.RELEASE, "0.8.0"); n++;
+  assert.strictEqual(DHS.RELEASE, "0.9.0"); n++;
+  // release 0.8.0: the notary's ring around a registered seal, as python/digihan.py Geometry(58.2, 4, 0.6)
+  {
+    const g = DHS.REG_GEOM, near = (a, b) => Math.abs(a - b) < 1e-9;
+    assert.ok(near(g.rRimOut, 29.1) && near(g.rBandIn, 24.94) && near(g.rLocator, 23.84) && near(g.rCenter, 22.64)); n++;
+    assert.deepStrictEqual(g.cells, [264, 272, 279, 286]); n++;
+    assert.ok(g.cells.reduce((a, b) => a + b) >= DHS.buildStream(new Uint8Array(78)).length); n++;   // the ring holds the stream
+    assert.ok(g.rCenter > DHS.GEOM.rRimOut); n++;                                                   // the seal fits inside the ring
+    assert.deepStrictEqual([DHS.sealSize(10), DHS.sealSize(10, "registered"), DHS.sealSize(10, "notary")], [458, 618, 493]); n++;
+    // the declaration's canonical bytes, as the Python fixture writes them (tests/notary)
+    const decl = fs.readFileSync(path.join(__dirname, "..", "..", "tests", "notary", "declaration.json"));
+    assert.ok(Buffer.from(DHS.canonical(JSON.parse(decl.toString()))).equals(decl)); n++;
+    assert.strictEqual(new TextDecoder().decode(DHS.canonical({ b: 1, a: { d: "日本", c: null } })), '{"a":{"c":null,"d":"日本"},"b":1}'); n++;
+  }
   // 6. payload version 2 (format v0.5): the stamp event. The fixed vector is checked by python/tests too.
   const V = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "..", "python", "tests", "stamp_event_vector.json")));
   const vsk2 = h2b(V.secret_key), vpub = DHS.pubFromSecret(vsk2), vdoc = await DHV.sha256(new TextEncoder().encode(V.document_text));

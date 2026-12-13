@@ -80,14 +80,15 @@ const DHR = (() => {
   // payloads, blockHashAt} for this certificate's PDF parsing (pagecheck.js, with pdf-lib) and, for a person's seal
   // tied to a Bitcoin block, that block's hash and time (as for DHV.checkSeal). notary: {pub, ts, blockTime} of the
   // notary's seal, already checked; blockTime is the time of the Bitcoin block when the seal is tied to one (ts is
-  // then that block's height). Returns {ok, problems[], facts, person: {pub, payload, ts, docName, docBytes, reg, stamped}}
-  // or null if the file is not a notarial certificate.
+  // then that block's height). Returns {ok, problems[], facts, person: {pub, payload, ts, docName, docBytes, reg, stamped},
+  // registration} or null if the file is not a notarial certificate. registration (release 0.9.0): null (the person's
+  // seal has no notary's ring), {ok: null} (a ring without its declaration), or checkRegistration's answer.
   async function checkNotarized(cert, notary, pdf) {
     let files;
     try { files = await pdf.listAttached(cert); } catch (e) { return null; }
     const fe = files.find(f => f.bytes && isCertificate(f.bytes));
     if (!fe) return null;
-    const facts = json(fe.bytes), problems = [], out = { ok: false, problems, facts, person: null };
+    const facts = json(fe.bytes), problems = [], out = { ok: false, problems, facts, person: null, registration: null };
     const nf = facts.notary || {};
     if (nf.public_key !== V.hex(notary.pub)) problems.push("The certificate names another notary than the one whose seal is on it.");
     if (facts.in_person !== true) problems.push("The certificate does not say that the signer appeared in person.");
@@ -119,6 +120,18 @@ const DHR = (() => {
     const docSha = V.hex(await V.sha256(person.docBytes));
     for (const a of inner) if (a.name === person.docName && a.bytes && V.hex(await V.sha256(a.bytes)) !== docSha) {
       problems.push("The record carries another file named " + a.name + " that is not the signed file."); break; }
+    // release 0.9.0: a record stamped with a registered seal carries the notary's ring and, if the person chose, the
+    // declaration: checked as for any registered seal (SPEC.md 15.3); a ring without its declaration is not checked
+    const rings = [...new Set(pdf.payloads(stamped.bytes, "DigiHanRegistrationRing"))];
+    if (rings.length) {
+      const d = inner.find(a => a.bytes && isDeclaration(a.bytes));
+      if (rings.length !== 1 || !isHex(rings[0], 156)) problems.push("The record holds more than one notary's ring, or one that cannot be read.");
+      else if (!d) out.registration = { ok: null, problems: [], decl: null, ring: V.unhex(rings[0]) };
+      else {
+        out.registration = await checkRegistration(V.unhex(rings[0]), d.bytes, { pub: person.pub, center: person.reg ? V.tag(person.reg, "center_hash") : null, ts: (f.flags & 1) ? null : f.ts });
+        if (!out.registration.ok) problems.push("The notary's ring on the person's seal does not match its declaration: " + out.registration.problems.join(" "));
+      }
+    }
     if (facts.signer_public_key !== V.hex(person.pub)) problems.push("The certificate names another signer than the person whose seal is on the record.");
     if (facts.record_stamped_at !== person.ts) problems.push("The certificate gives another time for the person's stamp than the seal does.");
     if (((f.flags & 1) !== 0) === nAnch && person.ts > notary.ts) problems.push("The notary's seal is older than the person's: the times are out of order.");

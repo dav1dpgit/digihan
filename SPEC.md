@@ -320,7 +320,9 @@ signatures are unchanged. Added 2026-11-26: who signed (section 14): a reader na
 key the user saved, a list the reader trusts, or a NIP-05 name its domain confirms; a public key that came with
 the seal is shown as unknown (also section 1 and section 8, step 9). The format is unchanged. Added 2026-12-13
 (release 0.8.0): registered seals and notarized documents (section 15), and the rule that a verifier reads a PDF's
-own objects only (section 8); the ring, payload and signatures are unchanged.
+own objects only (section 8); the ring, payload and signatures are unchanged. Added 2026-12-13 (release 0.9.0): the
+reference pages for registering a seal and notarizing a document (15.6), and a registered seal on a notarized record
+(15.5).
 
 **v0.4 (from v0.3).** Flag bit 0 defined: anchored seals, "made no earlier than block A" (section 11.1).
 OpenTimestamps proofs over the payload, "existed no later than block B" (section 11.2). Block data from a
@@ -598,5 +600,33 @@ A reader that has checked the notary's seal over the certificate checks inside i
 * the record's pages are the document's pages (section 8, the copy shown).
 
 The certificate names the person; the notary, confirmed as in 15.4, attests to it. A reader SHOULD let its user
-open the person's document itself.
+open the person's document itself. When the record's seal is a registered seal (its ring in the record's document
+information and the declaration attached to the record), a reader checks that ring too (15.3); a ring that does not
+match its declaration is a failure, and a ring without its declaration is not checked.
+
+### 15.6 The reference pages (release 0.9.0)
+
+`web/sealer/register.html` ("Registered seal (Jitsuin)", served at `/register`) registers a seal between two phones,
+offline, with QR codes. Each code is a prefix and URL-safe base64 (no padding) of a JSON object with `"v": 1`:
+
+| Code | Shown by | Content |
+|---|---|---|
+| `DIGIHAN-REG1:` | the notary | `c` the challenge (64 hex), `n` the notary's public key, `t` the time, `d` the notary's details (`name`, `commission`, `commission_expires`, `jurisdiction`) |
+| `DIGIHAN-REG2:` | the person | `c` the same challenge, `p` the person's public key, `a` the artwork's SHA-256, `s` the challenge signature (15.2) |
+| `DIGIHAN-REG3:` | the notary | `c` the same challenge, `r` the notary's ring (156 hex), `m` the name, or `null` |
+
+The notary's page accepts `REG2` only within 90 seconds of `t`. Both pages build the declaration (15.1) from these
+fields; the person's page keeps it only if the ring is valid over its bytes (15.3). The page needs the private key on
+the phone (a private key file): a Nostr signer, or a private key kept elsewhere, cannot answer in time.
+
+A private key file MAY carry, besides its own fields, `registered` (`{"ring": hex, "declaration": the declaration's
+exact text}`) and `notary` (the notary's details, as in `REG1`). The stamping page draws a seal whose file carries
+`notary` as the notary's seal (black, with 240 shallow ridges from 22.45 to 22.9 mm, fused to the rim); and a seal
+whose file carries `registered`, when the person leaves "Show it as a registered seal" ticked, with the notary's ring
+around it (a picture 61 mm across), the ring in `/DigiHanRegistrationRing` and the declaration attached as
+`digihan-declaration.json`. `/DigiHanSealBox` gives the whole picture's box. A stamped picture (a picture with the seal
+in a corner) shows the plain seal.
+
+The notary's page makes the certificate (15.5): one page, drawn as a picture so a name in any script shows as written,
+with the record and `digihan-certificate.json` attached; the stamping page then stamps it with the notary's seal.
 

@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v37 · release <span id="relCode">0.8.0</span> · format v0.5</div>
+    <div class="v">scanner v38 · release <span id="relCode">0.9.0</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -223,7 +223,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.8.0";
+const RELEASE = "0.9.0";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -898,7 +898,13 @@ async function notaryChecks(c, d, k, r) {
   }
   const pg = pages && pages.status === "match" ? " The record's pages match the document." : pages && pages.status === "differ" ? " The record's pages are NOT the document: " + pages.text
     : pages ? " The record's pages were not compared: " + pages.text : "";
-  row("m_nz", "r_nz", pages && pages.status === "differ" ? "bad" : "ok", "Match: " + (facts.signer_name || "the signer") + "'s seal, stamped " + when + ", over " + p.docName + "." + pg);
+  let rg = "";                                     // the person's seal registered by a notary (its own ring and declaration)
+  if (nz.registration && nz.registration.ok) {
+    const d = nz.registration.decl, rs = await DHR.notaryStatus(d.notary.public_key, d.time, await notaryList(), (await registry()).entries || {});
+    rg = " The person's seal is registered" + (d.name ? " to " + d.name : "") + " by " + (d.notary.name || "a notary") + " on " + day(d.time) + "; that notary is "
+      + (rs.status === "enrolled" ? "on the public registry of notaries." : rs.status === "sample" ? "on digihan.org's sample list." : rs.status === "lapsed" ? "NOT commissioned then." : "NOT confirmed.");
+  } else if (nz.registration) rg = " The person's seal has a notary's ring, without its declaration: not checked.";
+  row("m_nz", "r_nz", pages && pages.status === "differ" ? "bad" : "ok", "Match: " + (facts.signer_name || "the signer") + "'s seal, stamped " + when + ", over " + p.docName + "." + pg + rg);
   const st = await notaryRow(c, DHV.hex(k.pub), blockTime !== null ? blockTime : f.ts, "Notary's public key", "the notary's seal is dated");
   if (pages && pages.status === "differ") return { kind: "bad", headline: "The pages of the notarized record are NOT the signed document",
     why: "Both seals are valid for the files inside, but the record's pages are not the document's pages. Read the document itself: tap Open the notarized document." };

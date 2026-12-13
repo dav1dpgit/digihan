@@ -15,6 +15,8 @@ here is anyone's real seal or a real notarial act.
 | `certificate.pdf` | The notary's certificate (`digihan-certificate-v1` attached), carrying `record.pdf` |
 | `notarized.pdf` | `certificate.pdf` stamped by the notary with `sign_pdf.py` |
 | `registered_record.pdf` | `record.pdf` with the notary's ring in its document information and the declaration attached |
+| `cert_registered.pdf` | A certificate whose record is `registered_record.pdf`: the person's seal is a registered seal |
+| `cert_registered_bad.pdf` | The same, with the declaration inside the record edited: must fail |
 | `cert_other_signer.pdf`, `cert_other_time.pdf`, `cert_no_record.pdf`, `cert_decoy.pdf` | Certificates that must fail inside: another signer named, another time, the record missing, a second file under the document's name inside the record |
 
 `python tests/notary/make_fixtures.py` makes them all again, with new throwaway keys.

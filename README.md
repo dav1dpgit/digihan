@@ -148,8 +148,14 @@ private key signs the notary's challenge. A notarized document is a certificate 
 carries the person's stamped PDF unchanged. The scanner reads the ring, checks it against the declaration, checks a
 notarized document at both levels, and opens the person's document. Who is a notary comes only from the public
 registry of notaries (not published yet) or, for the examples, digihan.org's sample list; `verify_pdf.py` takes
-either with `--notaries`. The stamping page draws neither yet. From this release the scanner reads seal data,
-pictures and attached files only from a PDF's own objects, never from inside an attached file.
+either with `--notaries`. From release 0.8.0 the scanner reads seal data, pictures and attached files only from a
+PDF's own objects, never from inside an attached file.
+
+From release 0.9.0 the website does both. On "Registered seal (Jitsuin)" (`web/sealer/register.html`, served at
+`/register`), a notary and a person register the person's seal: two phones show each other QR codes, offline, and the
+person's answer must reach the notary within 1.5 minutes. The person's stamps then show the notary's ring, with the
+declaration attached. The notary's own seal is drawn in black with a ridged edge; the same page checks a person's
+stamped PDF and makes the notary's certificate, which the notary then stamps on the stamping page.
 
 ## Stamp and check PDFs (Python 3.10+)
 

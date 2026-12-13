@@ -1,5 +1,30 @@
 # Changelog
 
+## v0.9.0 (2026-12-13): registering a seal, and notarizing a document, on the website
+
+* New page, "Registered seal (Jitsuin)" (`web/sealer/register.html`, v1): a notary and a person register the person's
+  seal, each on their own phone, with QR codes and nothing sent over the internet. The notary's phone shows a
+  challenge; the person's phone signs it with the seal's private key and shows the answer, which must reach the notary
+  within 1.5 minutes; the notary checks it, enters the name from the identification checked, and signs the
+  declaration (the notary's ring); the person's phone builds the same declaration, checks the ring and keeps both with
+  the seal. Both can save the declaration. Needs the private key on the phone (a Nostr signer or a private key kept
+  elsewhere cannot answer in time). SPEC.md 15.6.
+* The same page, for a notary: saving the notary's details marks the notary's own seal, which is then drawn in black
+  with a ridged edge; "Notarize a document" checks the person's stamped PDF (its seal over the document inside, its
+  pages, and its notary's ring if it has one), takes the signer's name and the in-person tick, makes the certificate
+  (one page drawn as a picture, so a name in any script shows; the record and `digihan-certificate.json` attached) and
+  hands it to the stamping page, where the notary stamps it.
+* Stamping page v33: a registered seal is drawn with the notary's ring around it (a picture 61 mm across), the ring kept
+  in `/DigiHanRegistrationRing` and the declaration attached; "Show it as a registered seal (Jitsuin)" turns that off
+  for a stamp. Both rings are read back before anything is saved. A stamped picture shows the plain seal. A private
+  key file keeps the registration and the notary's details.
+* Scanner v38, `verify_pdf.py`: a notarized record whose seal is a registered seal has its ring checked too, and the
+  result names the person and the registering notary, looked up as any notary. `verify_pdf.py` reads the seal inside
+  a notary's ring (it took the ring for the seal's rim).
+* `dhseal.js`: any ring geometry, the registered and notary drawings, the declaration's canonical bytes. Tests: 7 more
+  in `web/sealer/dhseal.test.js`, 3 more in `web/scanner/notary.test.js`, fixtures `cert_registered.pdf` and
+  `cert_registered_bad.pdf`. Offline copy v27.
+
 ## v0.8.0 (2026-12-13): registered seals and notarized documents, in the scanner
 
 * Scanner v37: a registered seal (実印, jitsuin) has a notary's ring around the person's seal. The ring is an

@@ -1,0 +1,716 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registered seal</title>
+<meta name="description" content="Register a DigiHan seal with a notary, in person: two phones show each other QR codes, offline; a notary also notarizes a stamped document.">
+<meta name="theme-color" content="#f3f4f1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='16' fill='%23b2382c'/%3E%3Cg transform='translate(50 50) scale(0.92) translate(-50 -50)' fill='none' stroke='%23f3f4f1' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='11' y='11' width='78' height='78' rx='7' stroke-width='7'/%3E%3Cg stroke-width='9'%3E%3Cpath d='M25,23 V77'/%3E%3Cpath d='M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25'/%3E%3Cpath d='M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<style>
+/* Register a seal v1 (release 0.9.0): the stamping page's styles. sealing page v1 (format v0.4) -- the front page's paper and ink; one column; three numbered steps. v16 (format v0.5): Nostr signers, a second device. v17 (release 0.6.2): the page names its code's release. v18 (release 0.6.3): JPEG photos upright in the PDF; a stamped JPEG picture. v19 (release 0.6.4): the website under the seal, if asked. v20 (release 0.6.5): the seal's angle and a transparent background in the stamped picture */
+:root {
+  --paper: #f3f4f1; --card: #fbfbf9; --vermillion: #b2382c; --sumi: #23201d; --sumi-soft: #6b6660;
+  --rule: rgba(35, 32, 29, .12); --ok: #2f7d4f; --warn: #9a6a12; --bad: #b2382c;
+  --display: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, "Noto Serif", Georgia, serif;
+  --text: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --cjk: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif CJK JP", "Noto Serif JP", serif;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; background: var(--paper); color: var(--sumi); font: 15px/1.5 var(--text);
+  padding: 0 0 48px; }
+.wrap { max-width: 672px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+/* v2: the seal-shaped menu replaces the scanner link */
+/* seal menu v2 (no sub-text): the menu button is a small seal; tapping it opens the menu */
+.seal-menu { position: relative; }
+.seal-menu > button { width: 46px; height: 46px; padding: 0; border: 0; background: none; color: var(--vermillion);
+  cursor: pointer; border-radius: 50%; display: grid; place-items: center; transition: transform .28s ease;
+  -webkit-tap-highlight-color: transparent; }
+.seal-menu > button:hover { transform: rotate(-8deg); }
+.seal-menu > button[aria-expanded="true"] { transform: rotate(-18deg) scale(.92); }
+.seal-menu > button:focus-visible { outline: 2px solid var(--vermillion); outline-offset: 3px; }
+.seal-menu svg { width: 46px; height: 46px; display: block; overflow: visible; }
+.seal-menu .bar { transition: transform .28s ease, opacity .2s ease; transform-box: fill-box; transform-origin: center; }
+.seal-menu button[aria-expanded="true"] .b1 { transform: translateY(3.8px) rotate(45deg); }
+.seal-menu button[aria-expanded="true"] .b2 { opacity: 0; }
+.seal-menu button[aria-expanded="true"] .b3 { transform: translateY(-3.8px) rotate(-45deg); }
+.seal-menu nav { position: absolute; right: 0; top: 54px; width: max-content; min-width: 180px; max-width: calc(100vw - 32px); background: #fbfbf9;
+  border: 1px solid rgba(35,32,29,.14); border-radius: 12px; padding: 6px; box-shadow: 0 12px 32px rgba(35,32,29,.14);
+  opacity: 0; visibility: hidden; transform: translateY(-6px) scale(.98); transform-origin: top right; z-index: 20;
+  transition: opacity .18s ease, transform .18s ease, visibility 0s linear .18s; text-align: left; }
+.seal-menu.open nav { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.seal-menu nav a { display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; color: var(--sumi); }
+.seal-menu nav a:hover, .seal-menu nav a:focus-visible { background: rgba(178,56,44,.07); outline: none; }
+.seal-menu nav a b { display: block; font: 600 15.5px/1.25 var(--display); }
+.seal-menu nav a[aria-current="page"] b { color: var(--vermillion); }
+@media (prefers-reduced-motion: reduce) { .seal-menu > button, .seal-menu .bar, .seal-menu nav { transition: none; } }
+
+/* v8: two equal buttons; both panels sit in one grid cell, so switching never changes the box's size */
+.seg { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 3px; max-width: 100%; border: 1px solid var(--rule); border-radius: 9px; padding: 3px; background: #fff; margin: 14px 0 4px; }
+.seg button { border: 0; background: none; padding: 9px 14px; border-radius: 7px; font-weight: 600; color: var(--sumi-soft); text-align: center; line-height: 1.25; }
+.modes { display: grid; }
+.modes > div { grid-area: 1 / 1; min-width: 0; }
+.modes > .off { visibility: hidden; }
+.seg button[aria-pressed="true"] { background: var(--vermillion); color: #fff; }
+.code { background: #fff; border: 1px dashed var(--vermillion); border-radius: 8px; padding: 10px 12px; margin: 8px 0; font-size: 13px; }
+h1 { font: 500 30px/1.15 var(--display); margin: 22px 0 6px; text-wrap: balance; }
+.lead { color: var(--sumi-soft); margin: 0 0 22px; text-wrap: pretty; }
+.card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 18px 20px; margin: 0 0 16px; }
+.card h2 { font: 600 18px/1.3 var(--display); margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+.card h2 .n { font: 600 12px/1 var(--mono); color: var(--vermillion); border: 1px solid currentColor; border-radius: 50%;
+  width: 22px; height: 22px; display: inline-grid; place-items: center; flex: none; transform: translateY(-2px); }
+.card > p { margin: 4px 0 12px; color: var(--sumi-soft); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+label.field { display: block; margin: 10px 0; font-size: 13px; color: var(--sumi-soft); }
+label.field input { display: block; width: 100%; margin-top: 4px; }
+label.field select { display: block; margin-top: 4px; font: inherit; color: var(--sumi); padding: 6px 8px; border-radius: 8px; border: 1px solid var(--rule); background: #fff; }
+/* v6: the picture with the seal in a corner (PNG files) */
+#pngOpt { margin: 6px 0 4px; padding: 2px 12px 4px; border-left: 3px solid var(--rule); }
+#overlayAngle { accent-color: var(--vermillion); }                          /* v20: the seal's angle */
+.range-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--sumi-soft); }
+.overlay-prev { display: block; max-width: 100%; max-height: 320px; margin-top: 12px; border-radius: 8px; border: 1px solid var(--rule); }
+input[type=text], input[type=password] { font: 16px var(--text); padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); }
+input:focus-visible, button:focus-visible { outline: 2px solid var(--vermillion); outline-offset: 2px; }
+button { font: 600 14px var(--text); border-radius: 8px; padding: 10px 14px; cursor: pointer; border: 1px solid var(--rule); background: #fff; color: var(--sumi); }
+button.primary { background: var(--vermillion); border-color: var(--vermillion); color: #fff; }
+button.link { background: none; border: 0; padding: 0; color: var(--vermillion); text-decoration: underline; font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; font-size: 14px; }
+.check input { margin-top: 3px; accent-color: var(--vermillion); width: 18px; height: 18px; flex: none; }
+.check small { display: block; color: var(--sumi-soft); }
+.sub-check { margin-left: 28px; }                                  /* v21: the Blossom box sits under the record box */
+label.field small { display: block; margin-top: 4px; color: var(--sumi-soft); }
+.pub .msg b { font-weight: 600; }
+.pub .msg small { display: block; margin-top: 4px; opacity: .85; }
+.pub .code { margin: 6px 0 2px; word-break: break-all; }
+.pub .msg a { font-weight: 600; }
+.seal-row { display: flex; gap: 16px; align-items: center; margin: 10px 0; }
+.seal-row canvas, .seal-row img { width: 132px; height: 132px; flex: none; }
+.kv { font-size: 13px; color: var(--sumi-soft); min-width: 0; }
+.kv b { color: var(--sumi); font-weight: 600; }
+.mono { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+.copy { cursor: copy; border-bottom: 1px dotted var(--sumi-soft); }
+.name-state:not(:empty) { margin: 8px 0 4px; }   /* v23 */
+.note { font-size: 13px; color: var(--sumi-soft); margin: 8px 0 0; }
+.msg { font-size: 14px; margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(35,32,29,.04); }
+.msg.ok { color: var(--ok); background: rgba(47,125,79,.08); }
+.msg.warn { color: var(--warn); background: rgba(154,106,18,.08); }
+.msg.bad { color: var(--bad); background: rgba(178,56,44,.08); }
+#relMsg { margin: 0 0 14px; }
+/* v22: step 1 swaps its whole content when a seal is made; Chrome's scroll anchoring then jumped the page to its top
+   (the anchor it had picked inside the form was hidden). Step 1 is left out of anchoring; showStep1() places it. */
+#keyCard { overflow-anchor: none; }                         /* v17: an older copy of the code, named */
+/* v11: the seals kept on this device (up to 21) */
+#sealsBox { margin: 6px 0 16px; }
+.seals-h { font-size: 13.5px; margin-bottom: 8px; } .seals-h span { color: var(--sumi-soft); margin-left: 8px; }
+.seals { display: grid; grid-template-columns: repeat(auto-fill, minmax(80px, 1fr)); gap: 8px; }
+.seal-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px 6px; border: 1px solid var(--rule);
+  border-radius: 10px; background: #fff; cursor: pointer; font: inherit; }
+.seal-item img { width: 44px; height: 44px; border-radius: 50%; object-fit: contain; background: var(--paper); }
+.seal-item span { font: 11px/1.2 var(--mono); color: var(--sumi-soft); }
+.seal-item[aria-pressed="true"] { border-color: var(--vermillion); box-shadow: inset 0 0 0 1px var(--vermillion); }
+.seal-item[aria-pressed="true"] span { color: var(--vermillion); font-weight: 600; }
+/* v8: the key on this device */
+.device { margin: 12px 0 4px; padding: 10px 12px; border-radius: 8px; background: rgba(35,32,29,.04); font-size: 13.5px; }
+.device b { display: block; font-weight: 600; margin-bottom: 2px; }
+button.danger { background: var(--bad) !important; color: #fff !important; border-color: var(--bad) !important; }
+/* v8: steps with a checkmark when done and moving dots on the step in progress */
+ol.steps { list-style: none; margin: 14px 0 0; padding: 0; font-size: 14px; color: var(--sumi-soft); }
+ol.steps li { position: relative; padding: 3px 0 3px 28px; }
+ol.steps li::before { content: ""; position: absolute; left: 0; top: 5px; width: 18px; height: 18px; border-radius: 50%; box-sizing: border-box; border: 1.5px solid var(--rule); background: #fff; }
+ol.steps li.now { color: var(--sumi); }
+ol.steps li.now::before { border-color: var(--vermillion); }
+ol.steps li.done { color: var(--sumi); }
+/* v10: a finished step is stamped with the DH logo, a little crooked (-2.5 to +2.5 degrees), like a hand-pressed hanko */
+ol.steps li.done::before { border: 0; border-radius: 3px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='16' fill='%23b2382c'/%3E%3Cg transform='translate(50 50) scale(0.92) translate(-50 -50)' fill='none' stroke='%23f3f4f1' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='11' y='11' width='78' height='78' rx='7' stroke-width='7'/%3E%3Cg stroke-width='9'%3E%3Cpath d='M25,23 V77'/%3E%3Cpath d='M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25'/%3E%3Cpath d='M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") center / 20px no-repeat;
+  width: 20px; height: 20px; top: 4px; left: -1px; transform: rotate(var(--tilt, 0deg)); animation: dhstamp .32s ease-out; }
+@keyframes dhstamp { from { transform: rotate(var(--tilt, 0deg)) scale(1.6); opacity: 0; } to { transform: rotate(var(--tilt, 0deg)) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { ol.steps li.done::before { animation: none; } }
+ol.steps li.stopped::before { border-color: var(--sumi-soft); }
+.dots { display: inline-flex; gap: 4px; margin-left: 8px; vertical-align: middle; }
+.dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--vermillion); opacity: .25; animation: dhdot 1.1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .18s; } .dots i:nth-child(3) { animation-delay: .36s; }
+@keyframes dhdot { 0%, 80%, 100% { opacity: .25; transform: scale(.85); } 40% { opacity: 1; transform: scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; opacity: .7; } }
+
+a.download { display: inline-block; background: var(--vermillion); color: #fff; text-decoration: none; font-weight: 600; padding: 11px 16px; border-radius: 8px; }
+/* v16: Nostr signers, QR codes and a second device */
+.sub { margin: 10px 0 4px; padding: 2px 12px 6px; border-left: 3px solid var(--rule); }
+.qr { background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--rule); width: 248px; max-width: 100%; margin: 10px 0; }
+.qr svg { display: block; width: 100%; height: auto; }
+.qr:empty { display: none; }
+.cam { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; }
+.cam video { flex: 1; width: 100%; min-height: 0; object-fit: cover; }
+.cam-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; color: #fff; font-size: 14px; background: #111;
+  padding: 14px max(16px, env(safe-area-inset-right, 0px)) calc(14px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+.what { font-size: 13.5px; margin: 10px 0; } .what div { margin: 4px 0; overflow-wrap: anywhere; } .what b { font-weight: 600; margin-right: 6px; white-space: nowrap; }
+.msg a { color: inherit; font-weight: 600; }
+.hide { display: none !important; }
+input[type=file] { display: none; }
+footer { color: var(--sumi-soft); font-size: 12px; margin-top: 24px; }
+@media (max-width: 420px) { .seal-row { flex-direction: column; align-items: flex-start; } h1 { font-size: 26px; } }
+
+/* site header v2: identical on every page (logo DH, option C; the seal menu); v2: logo 38px (was 24), name 21px (was 17) */
+html { scrollbar-gutter: stable; }
+.site-top { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  box-sizing: border-box; width: 100%; margin: 0;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 6px max(16px, env(safe-area-inset-left, 0px)); }
+.site-top .brand { display: flex; align-items: center; gap: 11px; font: 600 21px/1 var(--display); letter-spacing: .03em;
+  color: var(--sumi); text-decoration: none; }
+.site-top .brand .han { display: block; width: 38px; height: 38px; flex: none; }
+.site-top .brand .han svg { width: 100%; height: 100%; display: block; }
+
+/* v8: one column at every width (no side-by-side steps); a wider column on a desktop */
+@media (min-width: 1024px) { .wrap { max-width: 912px; } }
+/* Register a seal v1 */
+.card a { color: var(--vermillion); font-weight: 600; }
+input[type=date] { font: 16px var(--text); padding: 9px 12px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: var(--sumi); display: block; margin-top: 4px; }
+.qr.big { width: 300px; }                                   /* the denser codes (the answer, the registration) */
+.seal-item span { text-align: center; }
+</style>
+</head>
+<body>
+<header class="site-top"><a class="brand" href="./" aria-label="DigiHan: the sample seals"><span class="han"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="16" fill="#b2382c"/><g transform="translate(50 50) scale(0.9) translate(-50 -50)" fill="none" stroke="#f3f4f1" stroke-linecap="round" stroke-linejoin="round"><rect x="11" y="11" width="78" height="78" rx="7" stroke-width="5"/><g stroke-width="6.5"><path d="M25,23 V77"/><path d="M25,23 H45 C60,23 66,36 66,50 C66,64 60,77 45,77 H25"/><path d="M39,13.5 V86.5 M75,13.5 V86.5 M39,50 H75"/></g></g></svg></span>DigiHan</a>
+  <div class="seal-menu" id="sealMenu">
+  <button type="button" aria-label="Menu" aria-expanded="false" aria-controls="sealMenuNav"><svg viewBox='0 0 46 46' aria-hidden='true'><circle cx='23' cy='23' r='21' fill='none' stroke='currentColor' stroke-width='2.3'/><circle cx='23' cy='23' r='17.2' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-dasharray='0.01 3.05'/><circle cx='23' cy='23' r='12.6' fill='currentColor'/><g stroke='#f3f4f1' stroke-width='2' stroke-linecap='round'><line class='bar b1' x1='17.6' y1='19.2' x2='28.4' y2='19.2'/><line class='bar b2' x1='17.6' y1='23' x2='28.4' y2='23'/><line class='bar b3' x1='17.6' y1='26.8' x2='28.4' y2='26.8'/></g></svg></button>
+  <nav id="sealMenuNav" aria-label="Menu">
+    <a href="how"><b>How it works</b></a>
+    <a href="seal"><b>Stamp a document</b></a>
+    <a href="scan"><b>Open scanner</b></a>
+    <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
+  </nav>
+</div>
+</header>
+<div class="wrap">
+
+<h1>Registered seal (Jitsuin)</h1>
+<div class="msg bad hide" id="relMsg"></div>
+<p class="lead">A notary checks who you are, in person, and registers your seal's public key and artwork to you. Each of you opens this page on your own phone. The phones show each other QR codes; nothing is sent over the internet. The person's answer must reach the notary within 1.5 minutes of the notary's first code.</p>
+
+<section class="card" id="roleCard">
+  <h2><span class="n">1</span>Your part and your seal</h2>
+  <div class="seg" role="group" aria-label="Your part">
+    <button type="button" id="rolePerson" aria-pressed="true">I am registering my seal</button>
+    <button type="button" id="roleNotary" aria-pressed="false">I am the notary</button></div>
+  <p class="note" id="roleNote"></p>
+  <div id="sealsBox" class="hide"><div class="seals" id="sealsList"></div></div>
+  <p class="note hide" id="noSeals">No seal with its private key is kept on this device. Make one, or open your private key file, on <a href="seal">Stamp a document</a>, then come back here.</p>
+  <div class="seal-row hide" id="pickedRow"><canvas id="pickedPreview" width="368" height="368" aria-label="the seal picked"></canvas><div class="kv" id="pickedInfo"></div></div>
+</section>
+
+<!-- the person -->
+<section class="card" id="personCard">
+  <h2><span class="n">2</span>Register your seal</h2>
+  <p>Show the notary your identification. The notary's phone then shows a QR code: scan it here.</p>
+  <div class="row"><button class="primary" id="pScan">Scan the notary's code</button><button class="link" id="pPhoto">From a photo…</button></div>
+  <div id="pWhat" class="hide">
+    <div class="what" id="pList"></div>
+    <p class="note">Signing shows the notary that you hold this seal's private key, here and now. It signs this notary's code and nothing else.</p>
+    <label class="field">Private key password <input type="password" id="pPw" autocomplete="current-password"></label>
+    <div class="row"><button class="primary" id="pSign">Sign</button><button id="pCancel">Cancel</button></div>
+  </div>
+  <div id="pAnswer" class="hide">
+    <p class="note">Let the notary scan this code. Then scan the registration the notary's phone shows.</p>
+    <div class="qr big" id="pQr"></div>
+    <div class="row"><button class="primary" id="pScan3">Scan the notary's registration</button><button class="link" id="pPhoto3">From a photo…</button></div>
+  </div>
+  <div id="pDone" class="hide">
+    <div class="what" id="pDoneList"></div>
+    <div class="row"><button id="pSaveDecl">Save the declaration</button></div>
+    <p class="note">Your seal is registered on this device. On <a href="seal">Stamp a document</a>, its stamps now show the notary's ring, with the declaration attached; you can turn that off for any stamp. Save your private key file again there to keep the registration with it.</p>
+  </div>
+  <div class="msg hide" id="pMsg"></div>
+</section>
+
+<!-- the notary -->
+<section class="card hide" id="notaryCard">
+  <h2><span class="n">2</span>Your notary details</h2>
+  <p>Kept with this seal on this device, and in its private key file when you save it again. They mark the seal as a notary's seal: its stamps are drawn in black, with a ridged edge. Who is a notary is not taken from these details: a scanner looks the seal's public key up in the public registry of notaries.</p>
+  <label class="field">Your name, as on your commission <input type="text" id="nName" autocomplete="name"></label>
+  <label class="field">Commission number <input type="text" id="nComm" autocomplete="off"></label>
+  <label class="field">Commission expires <input type="date" id="nExp"></label>
+  <label class="field">Jurisdiction (state, county) <input type="text" id="nJur" autocomplete="off"></label>
+  <div class="row"><button class="primary" id="nSave">Save my notary details</button><button class="link hide" id="nClear">Remove the notary details from this seal</button></div>
+  <div class="msg hide" id="nMsg"></div>
+</section>
+
+<section class="card hide" id="regCard">
+  <h2><span class="n">3</span>Register a person's seal</h2>
+  <p>Check the person's identification first. Then start: your phone shows a code for theirs, theirs signs it and shows an answer. The answer must come back within 1.5 minutes.</p>
+  <div class="row"><button class="primary" id="rStart">Start</button></div>
+  <div id="rChallenge" class="hide">
+    <div class="qr" id="rQr"></div>
+    <p class="note" id="rClock"></p>
+    <div class="row"><button class="primary" id="rScan">Scan the person's answer</button><button class="link" id="rPhoto">From a photo…</button></div>
+  </div>
+  <div id="rWhat" class="hide">
+    <div class="what" id="rList"></div>
+    <label class="field">The person's name, as on the identification you checked (optional) <input type="text" id="rName" autocomplete="off"></label>
+    <label class="field">Private key password <input type="password" id="rPw" autocomplete="current-password"></label>
+    <div class="row"><button class="primary" id="rSign">Register</button><button id="rCancel">Cancel</button></div>
+  </div>
+  <div id="rOut" class="hide">
+    <p class="note">Let the person scan this code: it gives their phone your signature over the declaration. Save the declaration for your records.</p>
+    <div class="qr big" id="rQr3"></div>
+    <div class="row"><button id="rSaveDecl">Save the declaration</button><button class="link" id="rNew">Register another seal</button></div>
+  </div>
+  <div class="msg hide" id="rMsg"></div>
+</section>
+
+<section class="card hide" id="nzCard">
+  <h2><span class="n">4</span>Notarize a document</h2>
+  <p>The person stamps the document with their own seal first. Choose their stamped PDF here: this page checks it, then makes your certificate, which carries their stamped PDF unchanged. You then stamp the certificate with your notary's seal on Stamp a document.</p>
+  <div class="row"><button id="zPick">Choose the person's stamped PDF…</button><span class="note" id="zName"></span></div>
+  <div id="zWhat" class="hide">
+    <div class="what" id="zList"></div>
+    <label class="field">The signer's name, as on the identification you checked <input type="text" id="zSigner" autocomplete="off"></label>
+    <label class="check"><input type="checkbox" id="zInPerson"><span>The signer appeared before me in person and acknowledged this stamped document as theirs</span></label>
+    <div class="row"><button class="primary" id="zMake">Make the certificate, then stamp it</button></div>
+  </div>
+  <div class="msg hide" id="zMsg"></div>
+</section>
+
+<div id="cam" class="cam hide" role="dialog" aria-label="Scan a QR code">
+  <video id="camVideo" playsinline muted></video>
+  <div class="cam-bar"><span id="camText"></span><button id="camClose">Cancel</button></div>
+</div>
+<input type="file" id="qrPhotoIn" accept="image/*">
+<input type="file" id="zIn" accept="application/pdf,.pdf">
+
+<footer>Register a seal v1 · release <span id="relCode">0.9.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+</div>
+
+<script>
+(() => {
+  const m = document.getElementById('sealMenu'), b = m.querySelector('button');
+  const set = o => { m.classList.toggle('open', o); b.setAttribute('aria-expanded', String(o));
+    if (o) setTimeout(() => { const a = m.querySelector('nav a'); a && a.focus({ preventScroll: true }); }, 60); };
+  b.addEventListener('click', e => { e.stopPropagation(); set(!m.classList.contains('open')); });
+  document.addEventListener('click', e => { if (!m.contains(e.target)) set(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && m.classList.contains('open')) { set(false); b.focus(); } });
+})();
+</script>
+<script src="digihan.js"></script>
+<script src="verify.js"></script>
+<script src="vendor/argon2.umd.min.js"></script>
+<script src="dhseal.js"></script>
+<script src="notary.js"></script>
+<script src="pagecheck.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script>if ("serviceWorker" in navigator && window.isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
+<script>
+// Register a seal v1 (release 0.9.0; SPEC.md section 15). Two phones, offline QR codes:
+//   1. the notary's phone shows REG1: a challenge (32 random bytes), the notary's public key, the time, the details;
+//   2. the person's phone signs taggedHash("DigiHan/challenge", challenge, person's public key, notary's public key,
+//      time) with the seal's private key and shows REG2: its public key, artwork hash and that signature;
+//   3. within 1.5 minutes of REG1, the notary's phone checks it, builds the declaration (canonical JSON), signs it
+//      as an ordinary payload (the ring) and shows REG3: the ring and the name; the person's phone builds the same
+//      declaration, checks the ring against it, and keeps both with the seal (kf.registered).
+// Notarize a document: the notary's certificate PDF carries the person's stamped PDF and digihan-certificate.json; it
+// is handed to the stamping page (the database's "handoff"), where the notary stamps it with the notary's seal.
+"use strict";
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const RELEASE = "0.9.0", WINDOW_S = 90, MM = 72 / 25.4;
+if (DHS.RELEASE !== RELEASE || typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE) {
+  $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")";
+  show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open digihan.org/register again.");
+}
+function show(el, kind, text) { el.className = "msg" + (kind ? " " + kind : ""); el.textContent = text; el.classList.remove("hide"); }
+function hide(el) { el.classList.add("hide"); }
+const utc = t => new Date(t * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+const num = n => n.toLocaleString("en-US");
+const h64 = (t, n = 64) => typeof t === "string" && t.length === n && /^[0-9a-f]+$/.test(t);
+const spaced = fp => fp.replace(/(.{4})(?=.)/g, "$1 ");
+function list(el, rows) {
+  el.innerHTML = "";
+  for (const [b, t] of rows) { const d = document.createElement("div"); d.innerHTML = "<b></b><span></span>"; d.firstChild.textContent = b; d.lastChild.textContent = t; el.appendChild(d); }
+}
+function download(bytes, name, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([bytes], { type })); a.download = name; a.click(); }
+
+// ---------------- the seals kept on this device (the stamping page's database) ----------------
+const Seals = (() => {
+  let db = null;
+  const open = () => new Promise(res => {
+    try {
+      const rq = indexedDB.open("digihan", 1);
+      rq.onupgradeneeded = () => { const d = rq.result;
+        if (!d.objectStoreNames.contains("seals")) d.createObjectStore("seals", { keyPath: "pubkey" });
+        if (!d.objectStoreNames.contains("meta")) d.createObjectStore("meta"); };
+      rq.onsuccess = () => res(rq.result); rq.onerror = () => res(null); rq.onblocked = () => res(null);
+    } catch (e) { res(null); }
+  });
+  const run = (store, mode, fn) => new Promise((res, rej) => {
+    const t = db.transaction(store, mode), rq = fn(t.objectStore(store));
+    t.oncomplete = () => res(rq ? rq.result : undefined); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error("This device did not keep it."));
+  });
+  return {
+    async init() { db = await open(); return !!db; },
+    async all() { return db ? ((await run("seals", "readonly", s => s.getAll())) || []).sort((a, b) => a.added - b.added) : []; },
+    async get(pk) { return db ? (await run("seals", "readonly", s => s.get(pk))) || null : null; },
+    async putKf(kf) { const rec = await this.get(kf.pubkey); if (!rec) throw new Error("This seal is no longer kept on this device."); rec.kf = kf; await run("seals", "readwrite", s => s.put(rec)); },
+    async current() { return db ? (await run("meta", "readonly", s => s.get("current"))) || null : null; },
+    async setCurrent(pk) { if (db) await run("meta", "readwrite", s => s.put(pk, "current")); },
+    async handoff(h) { if (!db) throw new Error("This browser gives the page no storage (a private window, for example), so the certificate cannot be handed to Stamp a document."); await run("meta", "readwrite", s => s.put(h, "handoff")); },
+  };
+})();
+let role = "person", seal = null;          // seal: {rec, kf, pub, png, art, fp}
+async function renderSeals() {
+  const all = (await Seals.all()).filter(r => r.kf.format === "digihan-keyfile-v1");     // a private key on this device
+  $("sealsBox").classList.toggle("hide", !all.length); $("noSeals").classList.toggle("hide", !!all.length);
+  const box = $("sealsList"); box.innerHTML = "";
+  for (const r of all) {
+    const b = document.createElement("button"), img = document.createElement("img"), t = document.createElement("span"), fp = await DHV.fingerprint(DHV.unhex(r.pubkey));
+    b.type = "button"; b.className = "seal-item"; b.dataset.pk = r.pubkey; b.setAttribute("aria-pressed", String(!!seal && seal.kf.pubkey === r.pubkey));
+    b.title = "Public key id " + spaced(fp) + (r.kf.notary ? " (a notary's seal)" : r.kf.registered ? " (registered)" : "");
+    img.alt = ""; img.src = "data:image/png;base64," + r.kf.center_png; t.textContent = fp.slice(0, 4) + " " + fp.slice(4, 8) + (r.kf.notary ? " · notary" : r.kf.registered ? " · reg." : "");
+    b.append(img, t); box.appendChild(b);
+  }
+  return all;
+}
+async function pick(rec) {
+  const kf = rec.kf, pub = DHV.unhex(kf.pubkey), png = DHS.unb64(kf.center_png);
+  seal = { rec, kf, pub, png, art: await createImageBitmap(new Blob([png], { type: "image/png" })), fp: await DHV.fingerprint(pub) };
+  await Seals.setCurrent(kf.pubkey);
+  const kind = kf.notary ? "notary" : kf.registered ? "registered" : "seal", cv = $("pickedPreview"), S = DHS.sealSize(8, kind);
+  cv.width = cv.height = S;
+  DHS.drawStamp(cv.getContext("2d"), new Uint8Array(78).map((_, i) => (i * 97 + 31) % 256), seal.art, 8, { kind, ring: kf.registered ? DHV.unhex(kf.registered.ring) : null });
+  const rows = [["Public key id", spaced(seal.fp)]];
+  if (kf.registered) try { const d = JSON.parse(kf.registered.declaration); rows.push(["Registered", (d.name ? "to " + d.name + ", " : "") + "by " + d.notary.name + " on " + utc(d.time).slice(0, 10)]); } catch (e) {}
+  if (kf.notary) rows.push(["Notary's seal", kf.notary.name + ", commission " + kf.notary.commission]);
+  const info = $("pickedInfo"); info.innerHTML = ""; for (const [b, t] of rows) { const d = document.createElement("div"); d.innerHTML = "<b></b> <span></span>"; d.firstChild.textContent = b; d.lastChild.textContent = t; info.appendChild(d); }
+  $("pickedRow").classList.remove("hide");
+  fillNotary(); resetPerson(); resetReg();
+  await renderSeals();
+}
+$("sealsList").addEventListener("click", async ev => {
+  const b = ev.target.closest(".seal-item"); if (!b) return;
+  const r = await Seals.get(b.dataset.pk); if (r) await pick(r);
+});
+function setRole(r) {
+  role = r;
+  $("rolePerson").setAttribute("aria-pressed", String(r === "person")); $("roleNotary").setAttribute("aria-pressed", String(r === "notary"));
+  $("roleNote").textContent = r === "person" ? "Pick the seal to register. Its private key must be on this phone: a Nostr signer or a private key kept elsewhere cannot sign the notary's code in time."
+    : "Pick your own seal: the one you stamp with as a notary.";
+  $("personCard").classList.toggle("hide", r !== "person");
+  for (const id of ["notaryCard", "regCard", "nzCard"]) $(id).classList.toggle("hide", r !== "notary");
+  resetPerson(); resetReg();
+}
+$("rolePerson").addEventListener("click", () => setRole("person"));
+$("roleNotary").addEventListener("click", () => setRole("notary"));
+
+// ---------------- QR codes and the camera (as on the stamping page) ----------------
+const loadScript = src => new Promise((res, rej) => { const t = document.createElement("script"); t.src = src; t.onload = res; t.onerror = () => rej(new Error("Could not load " + src + ".")); document.head.appendChild(t); });
+let qrLibs = null;
+const qrReady = () => qrLibs || (qrLibs = Promise.all([typeof qrcode === "function" ? 0 : loadScript("vendor/qrcode.min.js"), typeof jsQR === "function" ? 0 : loadScript("vendor/jsQR.min.js")]).catch(e => { qrLibs = null; throw e; }));
+async function drawQr(el, text) { await qrReady(); const q = qrcode(0, "M"); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); }
+function readQr(g, w, h) { const r = jsQR(g, w, h, { inversionAttempts: "attemptBoth" }); return r && r.data ? r.data : null; }
+async function qrFromPhoto() {
+  const f = await new Promise(res => { const inp = $("qrPhotoIn"); inp.value = ""; inp.onchange = () => res(inp.files[0] || null); inp.click(); });
+  if (!f) return null;
+  await qrReady();
+  const bmp = await createImageBitmap(f), sc = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas"); c.width = Math.max(1, bmp.width * sc | 0); c.height = Math.max(1, bmp.height * sc | 0);
+  const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  return readQr(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height) || "";   // "": a photo with no code read
+}
+function scanQr(hint) {
+  return qrReady().then(() => new Promise(resolve => {
+    const box = $("cam"), v = $("camVideo"); $("camText").textContent = hint; box.classList.remove("hide");
+    let stream = null, over = false;
+    const stop = val => { if (over) return; over = true; if (stream) stream.getTracks().forEach(t => t.stop()); v.srcObject = null; box.classList.add("hide"); resolve(val); };
+    $("camClose").onclick = () => stop(null);
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("camText").textContent = "This browser gives the page no camera. Use “From a photo…” instead."; return; }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }).then(st => {
+      stream = st; if (over) return stop(null); v.srcObject = st; v.play().catch(() => {});
+      const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+      const tick = () => {
+        if (over) return;
+        if (v.readyState >= 2 && v.videoWidth) {
+          const sc = Math.min(1, 900 / Math.max(v.videoWidth, v.videoHeight));
+          c.width = v.videoWidth * sc | 0; c.height = v.videoHeight * sc | 0; g.drawImage(v, 0, 0, c.width, c.height);
+          const t = readQr(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height); if (t) return stop(t);
+        }
+        setTimeout(tick, 120);
+      };
+      tick();
+    }).catch(e => { $("camText").textContent = "The camera could not be opened (" + e.message + "). Use “From a photo…” instead."; });
+  }));
+}
+const b64u = t => { const b = enc.encode(t); let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64u = t => dec.decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)));
+const Q1 = "DIGIHAN-REG1:", Q2 = "DIGIHAN-REG2:", Q3 = "DIGIHAN-REG3:";
+const pack = (pre, o) => pre + b64u(JSON.stringify(o));
+function unpack(pre, t) { t = (t || "").trim(); if (t.slice(0, pre.length).toUpperCase() !== pre) return null; try { const o = JSON.parse(unb64u(t.slice(pre.length))); return o && o.v === 1 ? o : null; } catch (e) { return null; } }
+const okDetails = d => d && typeof d === "object" && ["name", "commission", "commission_expires", "jurisdiction"].every(k => typeof d[k] === "string") && /^\d{4}-\d{2}-\d{2}$/.test(d.commission_expires);
+const notaryOf = (d, pubHex) => ({ name: d.name, public_key: pubHex, commission: d.commission, commission_expires: d.commission_expires, jurisdiction: d.jurisdiction });
+function declaration(o) {                          // SPEC.md 15.1, canonical bytes
+  return DHS.canonical({ format: "digihan-declaration-v1", act: "registration", public_key: o.p, artwork_sha256: o.a, name: o.m || null, id: null,
+    challenge: o.c, challenge_sig: o.s, notary: notaryOf(o.d, o.n), time: o.t });
+}
+async function unlock(pwEl) {
+  if (!seal) throw new Error("Pick your seal first (step 1).");
+  const sk = await DHS.unlockKey(seal.kf, pwEl.value); pwEl.value = ""; return sk;
+}
+
+// ---------------- the person ----------------
+let pS = null;                                   // {q1, s, a}
+function resetPerson() { pS = null; for (const id of ["pWhat", "pAnswer", "pDone", "pMsg"]) $(id).classList.add("hide"); $("pQr").innerHTML = ""; $("pPw").value = ""; }
+const noCode = (text, el) => { if (text === "") show(el, "bad", "No QR code could be read in that photo. Try the camera, or a sharper photo."); return !text; };
+async function pTake(text) {
+  if (noCode(text, $("pMsg"))) return;
+  resetPerson();
+  if (!seal) return show($("pMsg"), "bad", "Pick the seal to register first (step 1).");
+  const q = unpack(Q1, text);
+  if (!q || !h64(q.c) || !DHS.readPublicKey(q.n) || !Number.isSafeInteger(q.t) || !okDetails(q.d))
+    return show($("pMsg"), "bad", "That is not a notary's DigiHan code. On the notary's phone, tap Start in “Register a person's seal”, then scan the code it shows.");
+  const age = Math.floor(Date.now() / 1000) - q.t;
+  if (age > 600 || age < -600) return show($("pMsg"), "bad", "That code is " + (age > 0 ? "more than 10 minutes old" : "from the future") + ", or this phone's clock is wrong. Ask the notary to start again.");
+  if (q.n === seal.kf.pubkey) return show($("pMsg"), "bad", "That code is from this same seal. A notary cannot register their own seal.");
+  pS = { q1: q };
+  list($("pList"), [["Notary", q.d.name], ["Commission", q.d.commission + ", expires " + q.d.commission_expires], ["Jurisdiction", q.d.jurisdiction],
+    ["Notary's public key id", spaced(await DHV.fingerprint(DHV.unhex(q.n)))], ["Time", utc(q.t)], ["Your seal's public key id", spaced(seal.fp)]]);
+  $("pWhat").classList.remove("hide"); $("pPw").focus({ preventScroll: true });
+}
+$("pScan").addEventListener("click", async () => pTake(await scanQr("Point the camera at the code on the notary's phone")));
+$("pPhoto").addEventListener("click", async () => pTake(await qrFromPhoto()));
+$("pCancel").addEventListener("click", resetPerson);
+$("pSign").addEventListener("click", async () => {
+  if (!pS) return;
+  $("pSign").disabled = true; show($("pMsg"), "", "Opening your private key…");
+  let sk = null;
+  try {
+    sk = await unlock($("pPw"));
+    const q = pS.q1, m = await DHR.challengeMessage(DHV.unhex(q.c), seal.pub, DHV.unhex(q.n), q.t);
+    const s = DHV.hex(await DHS.schnorrSign(m, sk, crypto.getRandomValues(new Uint8Array(32))));
+    pS.s = s; pS.a = DHV.hex(await DHV.sha256(seal.png));
+    await drawQr($("pQr"), pack(Q2, { v: 1, c: q.c, p: seal.kf.pubkey, a: pS.a, s }));
+    $("pWhat").classList.add("hide"); $("pAnswer").classList.remove("hide"); hide($("pMsg"));
+  } catch (e) { show($("pMsg"), "bad", e.message); }
+  if (sk) sk.fill(0);
+  $("pSign").disabled = false;
+});
+async function pTake3(text) {
+  if (noCode(text, $("pMsg")) || !pS || !pS.s) return;
+  const r = unpack(Q3, text), q = pS.q1;
+  if (!r || r.c !== q.c || !h64(r.r, 156) || !(r.m === null || typeof r.m === "string"))
+    return show($("pMsg"), "bad", "That is not the notary's registration for this code. Scan the code the notary's phone shows after “Register”.");
+  const bytes = declaration({ p: seal.kf.pubkey, a: pS.a, m: r.m, c: q.c, s: pS.s, d: q.d, n: q.n, t: q.t });
+  const g = await DHR.checkRegistration(DHV.unhex(r.r), bytes, { pub: seal.pub, center: pS.a, ts: null });
+  if (!g.ok) return show($("pMsg"), "bad", "The notary's ring does not match the declaration: " + g.problems.join(" ") + " Nothing was kept.");
+  const kf = { ...seal.kf, registered: { ring: r.r, declaration: dec.decode(bytes) } };
+  try { await Seals.putKf(kf); } catch (e) { return show($("pMsg"), "bad", e.message); }
+  await pick(await Seals.get(kf.pubkey));                  // shows the seal as registered (and starts this card again)
+  $("pDone").classList.remove("hide"); $("pAnswer").classList.add("hide");
+  list($("pDoneList"), [["Registered", (r.m ? "to " + r.m + ", " : "") + "by " + q.d.name + " on " + utc(q.t)], ["Your seal's public key id", spaced(seal.fp)],
+    ["The notary's ring", "checked: the notary's private key signed this declaration"]]);
+  show($("pMsg"), "ok", "Your seal is registered.");
+}
+$("pScan3").addEventListener("click", async () => pTake3(await scanQr("Point the camera at the registration on the notary's phone")));
+$("pPhoto3").addEventListener("click", async () => pTake3(await qrFromPhoto()));
+$("pSaveDecl").addEventListener("click", () => { if (seal && seal.kf.registered) download(enc.encode(seal.kf.registered.declaration), "digihan-declaration-" + seal.fp + ".json", "application/json"); });
+
+// ---------------- the notary: details ----------------
+function fillNotary() {
+  const n = seal && seal.kf.notary;
+  $("nName").value = n ? n.name : ""; $("nComm").value = n ? n.commission : ""; $("nExp").value = n ? n.commission_expires : ""; $("nJur").value = n ? n.jurisdiction : "";
+  $("nClear").classList.toggle("hide", !n); hide($("nMsg"));
+}
+$("nSave").addEventListener("click", async () => {
+  if (!seal) return show($("nMsg"), "bad", "Pick your seal first (step 1).");
+  const d = { name: $("nName").value.trim(), commission: $("nComm").value.trim(), commission_expires: $("nExp").value, jurisdiction: $("nJur").value.trim() };
+  if (!d.name || !d.commission || !d.jurisdiction || !/^\d{4}-\d{2}-\d{2}$/.test(d.commission_expires)) return show($("nMsg"), "bad", "Fill in all four.");
+  if (seal.kf.registered) return show($("nMsg"), "bad", "This seal is registered to a person. Use a seal of your own as a notary.");
+  try { await Seals.putKf({ ...seal.kf, notary: d }); await pick(await Seals.get(seal.kf.pubkey)); show($("nMsg"), "ok", "Saved. Save your private key file again on Stamp a document to keep them with it."); }
+  catch (e) { show($("nMsg"), "bad", e.message); }
+});
+$("nClear").addEventListener("click", async () => {
+  if (!seal || !seal.kf.notary) return;
+  const kf = { ...seal.kf }; delete kf.notary;
+  await Seals.putKf(kf); await pick(await Seals.get(kf.pubkey)); show($("nMsg"), "ok", "Removed: this seal's stamps are drawn as an ordinary seal again.");
+});
+const needNotary = el => { if (!seal) { show(el, "bad", "Pick your seal first (step 1)."); return false; } if (!seal.kf.notary) { show(el, "bad", "Save your notary details first (step 2)."); return false; } return true; };
+
+// ---------------- the notary: registering a seal ----------------
+let rS = null, rTimer = 0;                       // {c, t, q2, decl}
+function resetReg() { rS = null; clearInterval(rTimer); for (const id of ["rChallenge", "rWhat", "rOut", "rMsg"]) $(id).classList.add("hide"); $("rQr").innerHTML = $("rQr3").innerHTML = ""; $("rPw").value = $("rName").value = ""; }
+$("rStart").addEventListener("click", async () => {
+  resetReg();
+  if (!needNotary($("rMsg"))) return;
+  const c = DHV.hex(crypto.getRandomValues(new Uint8Array(32))), t = Math.floor(Date.now() / 1000);
+  rS = { c, t };
+  await drawQr($("rQr"), pack(Q1, { v: 1, c, n: seal.kf.pubkey, t, d: seal.kf.notary }));
+  $("rChallenge").classList.remove("hide");
+  const tick = () => {
+    const left = rS ? WINDOW_S - (Math.floor(Date.now() / 1000) - rS.t) : 0;
+    $("rClock").textContent = left > 0 ? "The answer is needed within " + Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0") + "." : "Too late: more than 1.5 minutes passed. Tap Start again.";
+    if (left <= 0) { clearInterval(rTimer); $("rQr").innerHTML = ""; }
+  };
+  tick(); rTimer = setInterval(tick, 1000);
+});
+async function rTake(text) {
+  if (noCode(text, $("rMsg")) || !rS) return;
+  const q = unpack(Q2, text);
+  if (!q || q.c !== rS.c || !DHS.readPublicKey(q.p) || !h64(q.a) || !h64(q.s, 128))
+    return show($("rMsg"), "bad", "That is not the answer to this code. Scan the code the person's phone shows after they sign.");
+  if (Math.floor(Date.now() / 1000) - rS.t > WINDOW_S) { resetReg(); return show($("rMsg"), "bad", "More than 1.5 minutes passed since your code. Tap Start again."); }
+  const m = await DHR.challengeMessage(DHV.unhex(rS.c), DHV.unhex(q.p), seal.pub, rS.t);
+  if (!(await DHV.schnorrVerify(m, DHV.unhex(q.p), DHV.unhex(q.s)))) return show($("rMsg"), "bad", "The person's signature does not match your code. Nothing was registered.");
+  if (q.p === seal.kf.pubkey) return show($("rMsg"), "bad", "That is your own seal. A notary cannot register their own seal.");
+  clearInterval(rTimer); rS.q2 = q;
+  list($("rList"), [["The person's public key id", spaced(await DHV.fingerprint(DHV.unhex(q.p)))], ["Public key", DHV.npubEncode(DHV.unhex(q.p))], ["Artwork SHA-256", q.a],
+    ["Their signature", "checked: they hold this public key's private key"]]);
+  $("rChallenge").classList.add("hide"); $("rWhat").classList.remove("hide"); hide($("rMsg"));
+  $("rName").focus({ preventScroll: true });
+}
+$("rScan").addEventListener("click", async () => rTake(await scanQr("Point the camera at the answer on the person's phone")));
+$("rPhoto").addEventListener("click", async () => rTake(await qrFromPhoto()));
+$("rCancel").addEventListener("click", resetReg);
+$("rNew").addEventListener("click", resetReg);
+$("rSign").addEventListener("click", async () => {
+  if (!rS || !rS.q2 || !needNotary($("rMsg"))) return;
+  $("rSign").disabled = true; show($("rMsg"), "", "Opening your private key…");
+  let sk = null;
+  try {
+    sk = await unlock($("rPw"));
+    const q = rS.q2, m = $("rName").value.trim() || null;
+    const bytes = declaration({ p: q.p, a: q.a, m, c: rS.c, s: q.s, d: seal.kf.notary, n: seal.kf.pubkey, t: rS.t });
+    const ring = await DHS.sealPayload(sk, seal.pub, await DHV.sha256(bytes), rS.t, null, null);
+    const g = await DHR.checkRegistration(ring, bytes, { pub: DHV.unhex(q.p), center: q.a, ts: null });
+    if (!g.ok) throw new Error("The registration did not check out: " + g.problems.join(" "));
+    rS.decl = bytes; rS.fp = await DHV.fingerprint(DHV.unhex(q.p));
+    await drawQr($("rQr3"), pack(Q3, { v: 1, c: rS.c, r: DHV.hex(ring), m }));
+    $("rWhat").classList.add("hide"); $("rOut").classList.remove("hide"); show($("rMsg"), "ok", "Registered" + (m ? ": " + m : "") + ". Let the person scan the code.");
+  } catch (e) { show($("rMsg"), "bad", e.message); }
+  if (sk) sk.fill(0);
+  $("rSign").disabled = false;
+});
+$("rSaveDecl").addEventListener("click", () => { if (rS && rS.decl) download(rS.decl, "digihan-declaration-" + rS.fp + ".json", "application/json"); });
+
+// ---------------- the notary: notarizing a document ----------------
+// a seal tied to a Bitcoin block signs that block's hash (and, for version 2, its time): asked of two block sites,
+// which must agree, as on the stamping page and the scanner
+const EXPLORERS = ["https://mempool.space/api", "https://blockstream.info/api"];
+async function agree(path, parse) {
+  const got = (await Promise.all(EXPLORERS.map(async b => { try { const r = await fetch(b + path); return r.ok ? parse((await r.text()).trim()) : null; } catch (e) { return null; } }))).filter(v => v !== null);
+  if (!got.length) throw new Error("The Bitcoin block sites (mempool.space, blockstream.info) did not answer.");
+  if (got.some(v => v !== got[0])) throw new Error("The two Bitcoin block sites gave different answers. Try again in a minute.");
+  return got[0];
+}
+async function blockHashAt(h) {
+  const hash = await agree("/block-height/" + h, t => /^[0-9a-f]{64}$/.test(t) ? t : null);
+  const time = await agree("/block/" + hash, t => JSON.parse(t).timestamp);
+  return { hash: DHV.unhex(hash), time };
+}
+let zS = null;                                   // {name, bytes, payload, person, reg}
+$("zPick").addEventListener("click", () => $("zIn").click());
+$("zIn").addEventListener("change", async ev => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  zS = null; $("zWhat").classList.add("hide"); hide($("zMsg")); $("zName").textContent = "Checking " + f.name + "…";
+  try {
+    const b = new Uint8Array(await f.arrayBuffer());
+    if (!/^%PDF/.test(dec.decode(b.slice(0, 5)))) throw new Error("That is not a PDF. Choose the stamped PDF the person made on Stamp a document.");
+    const sets = [...new Set(DHC.payloads(b))];
+    if (sets.length !== 1 || !h64(sets[0], 156)) throw new Error(sets.length ? "That PDF holds more than one set of seal data. Do not rely on it." : "That PDF has no DigiHan seal data. Choose the stamped PDF.");
+    const payload = DHV.unhex(sets[0]), pf = DHV.parse(payload), L = PDFLib, files = await DHC.listAttached(L, b);
+    const regs = [];
+    for (const a of files) if (a.bytes && a.bytes[0] === 0x7b) try { const e = JSON.parse(dec.decode(a.bytes)); if (e && e.pubkey && e.sig && await DHV.eventValid(e)) regs.push(e); } catch (e2) {}
+    let person = null;
+    for (const ph of [...new Set(regs.map(e => e.pubkey))]) {
+      const pub = DHV.unhex(ph); if (await DHV.fingerprint(pub) !== pf.fp) continue;
+      for (const a of files) {
+        if (!a.bytes) continue;
+        const r = await DHV.checkSeal(payload, pub, await DHV.sha256(a.bytes), regs, blockHashAt);
+        if (r.ok) { person = { pub, docName: a.name, docBytes: a.bytes, reg: r.reg }; break; }
+      }
+      if (person) break;
+    }
+    if (!person) throw new Error("The seal on this PDF does not check out against the file inside it. Do not notarize it.");
+    const pages = await DHC.check(b, person.docBytes, L, null, {}).catch(e => ({ status: "none", text: "Not compared (" + e.message + ")." }));
+    if (pages.status === "differ") throw new Error("The pages this PDF shows are NOT the signed file: " + pages.text + " Do not notarize it.");
+    const rows = [["Document inside", person.docName + " (" + num(person.docBytes.length) + " bytes)"], ["The person's public key id", spaced(await DHV.fingerprint(person.pub))],
+      ["Stamped", (pf.flags & 1) ? "no earlier than Bitcoin block " + num(pf.ts) : utc(pf.ts) + ", as the person's phone stated it"], ["The seal", "checked: valid over the document inside"], ["Pages", pages.text]];
+    let reg = null;
+    const rings = [...new Set(DHC.payloads(b, "DigiHanRegistrationRing"))], decl = files.find(a => a.bytes && DHR.isDeclaration(a.bytes));
+    if (rings.length === 1 && h64(rings[0], 156) && decl) {
+      reg = await DHR.checkRegistration(DHV.unhex(rings[0]), decl.bytes, { pub: person.pub, center: person.reg ? DHV.tag(person.reg, "center_hash") : null, ts: (pf.flags & 1) ? null : pf.ts });
+      rows.push(["Registered seal", reg.ok ? "registered" + (reg.decl.name ? " to " + reg.decl.name : "") + " by " + reg.decl.notary.name + " on " + utc(reg.decl.time).slice(0, 10) : "the notary's ring does NOT match: " + reg.problems.join(" ")]);
+      if (reg.ok && reg.decl.name && !$("zSigner").value) $("zSigner").value = reg.decl.name;
+    } else if (rings.length) rows.push(["Registered seal", "a notary's ring without its declaration: not checked"]);
+    zS = { name: f.name, bytes: b, payload, pf, person, reg };
+    list($("zList"), rows); $("zWhat").classList.remove("hide"); $("zName").textContent = f.name;
+  } catch (e) { $("zName").textContent = f.name; show($("zMsg"), "bad", e.message); }
+});
+// the certificate's page, drawn as a picture so a name in any script shows as written; its facts are the attached JSON
+async function certificatePage(facts, extra) {
+  const W = 1275, H = 1650, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.fillStyle = "#23201d"; g.textBaseline = "top";
+  const SANS = '"Helvetica Neue", Helvetica, Arial, "Hiragino Sans", "Noto Sans CJK JP", "Noto Sans JP", sans-serif';
+  let y = 150; const x = 150, maxW = W - 300;
+  const line = (t, size, weight, gap) => {
+    g.font = (weight || 400) + " " + size + "px " + SANS;
+    const words = String(t).split(" "); let cur = "";
+    for (const w of words) { const n = cur ? cur + " " + w : w; if (g.measureText(n).width > maxW && cur) { g.fillText(cur, x, y); y += size * 1.4; cur = w; } else cur = n; }
+    if (cur) { g.fillText(cur, x, y); y += size * 1.4; }
+    y += gap || 0;
+  };
+  const day = new Date(facts.time * 1000).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+  line("Certificate of acknowledgment", 44, 600, 8);
+  line(facts.notary.jurisdiction, 26, 400, 40);
+  line("On " + day + ", before me, " + facts.notary.name + ", a notary public, " + facts.signer_name + " appeared in person, was identified by me, and acknowledged the attached stamped document as theirs.", 27, 400, 40);
+  for (const [k, v] of extra) { line(k, 22, 600, 0); line(v, 24, 400, 16); }
+  y += 30;
+  line("Notary: " + facts.notary.name, 24, 600, 0);
+  line("Commission " + facts.notary.commission + ", expires " + facts.notary.commission_expires, 24, 400, 40);
+  line("This certificate is stamped with the notary's DigiHan seal. The person's stamped document is attached to it, unchanged, and the facts above are attached as digihan-certificate.json. Check it at digihan.org/scan: scan the notary's seal, then pick the stamped certificate.", 21, 400, 0);
+  return new Uint8Array(await (await new Promise(r => cv.toBlob(r, "image/png"))).arrayBuffer());
+}
+$("zMake").addEventListener("click", async () => {
+  if (!zS || !needNotary($("zMsg"))) return;
+  const signer = $("zSigner").value.trim();
+  if (!signer) return show($("zMsg"), "bad", "Write the signer's name, as on the identification you checked.");
+  if (!$("zInPerson").checked) return show($("zMsg"), "bad", "A notarized document needs the signer in person: tick the box once they have appeared before you.");
+  if (zS.reg && !zS.reg.ok) return show($("zMsg"), "bad", "The notary's ring on the person's seal does not match. Do not notarize this document.");
+  $("zMake").disabled = true; show($("zMsg"), "", "Making the certificate…");
+  try {
+    const now = Math.floor(Date.now() / 1000), sha = DHV.hex(await DHV.sha256(zS.bytes)), pfp = await DHV.fingerprint(zS.person.pub);
+    const facts = { format: "digihan-certificate-v1", act: "acknowledgment", in_person: true, signer_name: signer, signer_public_key: DHV.hex(zS.person.pub),
+      record_name: zS.name, record_sha256: sha, record_stamped_at: zS.pf.ts, notary: notaryOf(seal.kf.notary, seal.kf.pubkey), time: now };
+    const extra = [["The stamped document (attached, unchanged)", zS.name], ["Its SHA-256", sha], ["The document inside it", zS.person.docName],
+      ["The signer's public key id", spaced(pfp) + ", stamped " + ((zS.pf.flags & 1) ? "no earlier than Bitcoin block " + num(zS.pf.ts) : utc(zS.pf.ts))]];
+    if (zS.reg && zS.reg.ok) extra.push(["Registered seal", "registered" + (zS.reg.decl.name ? " to " + zS.reg.decl.name : "") + " by " + zS.reg.decl.notary.name]);
+    extra.push(["The notary's public key id", spaced(seal.fp)]);
+    const { PDFDocument } = PDFLib, out = await PDFDocument.create(), page = out.addPage([612, 792]);
+    const img = await out.embedPng(await certificatePage(facts, extra));
+    page.drawImage(img, { x: 0, y: 0, width: 612, height: 792 });
+    const at = new Date(now * 1000);
+    await out.attach(zS.bytes, zS.name, { mimeType: "application/pdf", description: "The person's stamped document, unchanged", creationDate: at, modificationDate: at });
+    await out.attach(enc.encode(JSON.stringify(facts, null, 1)), "digihan-certificate.json", { mimeType: "application/json", description: "The certificate's facts (digihan-certificate-v1)", creationDate: at, modificationDate: at });
+    out.setTitle("Certificate of acknowledgment: " + zS.name); out.setProducer("DigiHan Register a seal v1 (format v0.5)");
+    const bytes = await out.save({ useObjectStreams: false });
+    const base = zS.name.replace(/\.pdf$/i, "").replace(/_stamped$/, "") || "document";
+    await Seals.handoff({ name: base + "_certificate.pdf", bytes, at: Date.now(), pubkey: seal.kf.pubkey });
+    location.href = "seal";
+  } catch (e) { show($("zMsg"), "bad", e.message); $("zMake").disabled = false; }
+});
+
+// ---------------- start ----------------
+document.addEventListener("click", ev => {
+  const t = ev.target.closest(".copy"); if (!t) return;
+  navigator.clipboard && navigator.clipboard.writeText(t.dataset.copy || t.textContent).catch(() => {});
+});
+(async () => {
+  if (!(await Seals.init())) { show($("relMsg"), "bad", "This browser gives the page no storage (a private window, for example), so it cannot reach the seals kept on this device."); }
+  const all = await renderSeals(), cur = await Seals.current();
+  const r = all.find(x => x.pubkey === cur) || all[all.length - 1];
+  setRole(r && r.kf.notary ? "notary" : "person");
+  if (r) await pick(r);
+})();
+</script>
+</body>
+</html>

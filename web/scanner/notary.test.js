@@ -109,6 +109,12 @@ const sortDeep = o => o && typeof o === "object" && !Array.isArray(o) ? Object.k
   has(await R.checkNotarized(F("cert_decoy.pdf"), { pub: pN, ts: nts }, pdf), /another file named/, "a second file under the document's name in the record");
   has(await R.checkNotarized(F("certificate.pdf"), { pub: pN, ts: r.person.ts - 7200 }, { ...pdf }), /out of order|certificate's time/, "a notary's seal older than the person's");
   ok((await R.checkNotarized(F("doc.pdf"), { pub: pN, ts: nts }, pdf)) === null, "an ordinary PDF is not a certificate");
+  ok(r.registration === null, "the plain record: no registration");
+  {
+    const g = await R.checkNotarized(F("cert_registered.pdf"), { pub: pN, ts: nts }, pdf);
+    ok(g.ok && g.registration && g.registration.ok && g.registration.decl.name === "Test person", "a record stamped with a registered seal: " + (g && g.problems.join(" ")));
+    has(await R.checkNotarized(F("cert_registered_bad.pdf"), { pub: pN, ts: nts }, pdf), /notary's ring on the person's seal does not match/, "its declaration edited");
+  }
   ok((await R.checkNotarized(F("record.pdf"), { pub: pP, ts: nts }, pdf)) === null, "a stamped PDF is not a certificate");
 
   // ---- the PDF's own parts only: a stamped PDF attached inside another one is not read as its seal ----

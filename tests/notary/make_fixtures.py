@@ -12,6 +12,8 @@ Two throwaway key pairs, a "test person" and a "test notary"; the private keys a
   notarized.pdf         certificate.pdf stamped by the notary with sign_pdf.py
   registered_record.pdf record.pdf with the notary's ring in its document information (DigiHanRegistrationRing) and
                         the declaration attached (the drawn seal has no ring)
+  cert_registered.pdf   a certificate whose record is registered_record.pdf (the person's seal registered); and
+                        cert_registered_bad.pdf, the same with the declaration in the record edited (must fail)
   cert_*.pdf            certificates that must fail: another signer named, another time, the record missing, a second
                         file under the document's name inside the record (not stamped by the notary: the tests feed them
                         to check_notarized directly, which checks the inside)
@@ -122,7 +124,15 @@ def main():
         # the ring from stage 2): record.pdf's seal is the person's seal over doc.pdf, so the ring is checked against it
         w = PdfWriter(clone_from=PdfReader(io.BytesIO(record)))
         w.add_metadata({"/DigiHanRegistrationRing": ring.hex()}); w.add_attachment("digihan-declaration.json", decl)
-        o = io.BytesIO(); w.write(o); open(out("registered_record.pdf"), "wb").write(o.getvalue())
+        o = io.BytesIO(); w.write(o); regrec = o.getvalue(); open(out("registered_record.pdf"), "wb").write(regrec)
+        # a notarized document whose record is stamped with the registered seal; and one whose declaration was edited
+        open(out("cert_registered.pdf"), "wb").write(certificate(regrec, dict(facts, record_name="registered_record.pdf",
+                                                                               record_sha256=hashlib.sha256(regrec).hexdigest())))
+        w = PdfWriter(clone_from=PdfReader(io.BytesIO(record)))
+        w.add_metadata({"/DigiHanRegistrationRing": ring.hex()}); w.add_attachment("digihan-declaration.json", decl.replace(b"Test person", b"Test persoN"))
+        o = io.BytesIO(); w.write(o); badrec = o.getvalue()
+        open(out("cert_registered_bad.pdf"), "wb").write(certificate(badrec, dict(facts, record_name="registered_record.pdf",
+                                                                                   record_sha256=hashlib.sha256(badrec).hexdigest())))
     finally:
         shutil.rmtree(tmp)
 

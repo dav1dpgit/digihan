@@ -70,6 +70,7 @@ keyring = {dhsign.fingerprint(pk).hex(): pk}
 if "/DigiHanPayload" not in md:
     raise SystemExit("No DigiHan seal data found in this PDF.")
 import pagecheck          # noqa: E402
+from PIL import Image     # noqa: E402
 pdf_bytes = open(a.sealed, "rb").read()
 if len(set(pagecheck.payloads(pdf_bytes))) > 1:   # 0.8.0, as the scanner (0.7.11): one set read here, another a viewer goes by
     raise SystemExit("RESULT: THIS PDF HOLDS MORE THAN ONE SET OF SEAL DATA. A PDF changed after it was made can hold one set "
@@ -92,8 +93,19 @@ cx, cy = (x_mm + size_mm / 2) * px, (y_mm + size_mm / 2) * px
 half = (size_mm / 2 + min(qz, 15)) * px
 frame = page.crop((max(0, int(cx - half)), max(0, int(cy - half)),
                    min(page.width, int(cx + half)), min(page.height, int(cy + half))))
+def read_seal(img):
+    try:
+        return dh.decode(img, sign_pdf.GEOM, sign_pdf.NSYM)
+    except Exception:
+        # release 0.9.0: a registered seal has the notary's ring around it, which a reader takes for the seal's rim;
+        # the seal inside is read with everything outside its rim made white (the ring is read on its own below)
+        import numpy as _np
+        a = _np.asarray(img.convert("L")).copy(); hh, ww = a.shape; yy, xx = _np.mgrid[0:hh, 0:ww]
+        r = (sign_pdf.GEOM.r_rim_out + 0.6) * px
+        a[((xx - (cx - max(0, int(cx - half)))) ** 2 + (yy - (cy - max(0, int(cy - half)))) ** 2) > r * r] = 255
+        return dh.decode(Image.fromarray(a), sign_pdf.GEOM, sign_pdf.NSYM)
 try:
-    payload_seal, repaired = dh.decode(frame, sign_pdf.GEOM, sign_pdf.NSYM)
+    payload_seal, repaired = read_seal(frame)
     print(f"Seal on page {page_no + 1}: read OK ({repaired} byte(s) repaired by error correction)")
     if payload_seal != payload_meta:
         problems.append("the printed seal and the data stored in the file disagree")
@@ -322,6 +334,15 @@ if ok:
             if nz_out["ok"]:
                 print(f"  NOTARIZED: {facts.get('signer_name') or 'the signer'}'s seal, stamped {pw}, over {per['doc_name']}, "
                       f"on the record attached to the certificate; the record's pages: {nz_out['pages']['text']}")
+                rg = nz_out.get("registration")
+                if rg and rg["ok"]:
+                    rst, _ = notary.notary_status(rg["decl"]["notary"]["public_key"], rg["decl"]["time"], notaries, samples)
+                    rwho = {"enrolled": "on the public registry of notaries", "sample": "on digihan.org's sample list (an example)",
+                            "lapsed": "NOT commissioned then"}.get(rst, "NOT confirmed")
+                    print(f"  NOTARIZED: the person's seal is registered{' to ' + rg['decl']['name'] if rg['decl'].get('name') else ''} "
+                          f"by {rg['decl']['notary'].get('name')} on {day(rg['decl']['time'])}; that notary: {rwho}")
+                elif rg:
+                    print("  NOTARIZED: the person's seal has a notary's ring, without its declaration: not checked")
             else:
                 print(f"  NOTARIZED: does NOT check out: {' '.join(nz_out['problems'])}")
             notary_st, notary_who = notary_line(pk.hex(), bt if bt is not None else f0["ts"], "the notary's seal is dated")

@@ -1,11 +1,11 @@
 {
- "ring": "102d71f7f8b8f1a8da006b1ee6b555c6e554cb186d4e4624924bdba78781655b6a4b2f78ba8f833e216c1d6e2a12d5adfdeb74d9d2c6ad962a707ccc7075da6c2163d15734939f5870a76296f96b",
- "payload": "14edf2bd3607b6573d006b1ef4c5ee89844d994816ee7c34256eb9526dc9e0a6d167b3c44cb74b77e8010427f90bb4a0d650cf4e8ad19b1091c17b733f6f871ede28a8f88b46eda82aaeee5d57f1",
- "person_pubkey": "7ae3110ae537aa1e789c387f4fdf2461584be5691099f86511c838e88601f296",
- "notary_pubkey": "1ca3076cafdee2469eef80dda7365832bca841bdf40a03d9be2b7f8dde58a484",
+ "ring": "10ec0d58b619536e9a006b1ef1668be6c7130b234a21d0e2e71ea51d0fbb4f9a0c3a06a0842541b376e67b2d7a5ab3dbfc7cfcfad3e43bd9c664548e64689e77d647ee11b764404f2c4bc74f3524",
+ "payload": "14ecbf57bac42b6a57006b1eff7640039994ab486271f2ac410311aac1471c3fa1466cb2213c38e50f01fb7a28dabc82ccafb0e794f45e7b7e3db1d50dd2dd9fe828f4cdc0650bdf9a54d0414cf0",
+ "person_pubkey": "07d7dee23398e4e888e47e945f7178334e55634078f0b9567d0b86f2eeba44a1",
+ "notary_pubkey": "202cee39c3c55dffb5bbb43364fd04fcbaabf5aed1a991ba7750cf63bbdb9928",
  "person_registration": {
-  "pubkey": "7ae3110ae537aa1e789c387f4fdf2461584be5691099f86511c838e88601f296",
-  "created_at": 1797194452,
+  "pubkey": "07d7dee23398e4e888e47e945f7178334e55634078f0b9567d0b86f2eeba44a1",
+  "created_at": 1797197189,
   "kind": 30078,
   "tags": [
    [
@@ -18,7 +18,7 @@
    ],
    [
     "f",
-    "edf2bd3607b6573d"
+    "ecbf57bac42b6a57"
    ],
    [
     "alt",
@@ -30,12 +30,12 @@
    ]
   ],
   "content": "{\"app\": \"DigiHan\", \"format\": \"v0.3\", \"center_hash\": \"16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6\"}",
-  "id": "6695c96922df75e9e1ee7d572141f5baa70dc044224367ab592cb610161a72e1",
-  "sig": "59461da585eed774652d843fe8248358b9ea06766b4b9115d665c6e16e27f94ca3905dfc1235f5546904f69057f2769f3bb248148896e7b0137dd6e8350bf400"
+  "id": "bc877dbc3235c14db1cc47a94f6ebda593112d5e8f117d907e450adcd09d413d",
+  "sig": "18d85af30738d01a32f7c49a660f7a8fccbdd32d34526bb1dd85c1ac4ce09443b68fcf08f20fc66985c272cfb263f4f5114eaff616293efe6ec51975c1a3e7b0"
  },
  "notary_registration": {
-  "pubkey": "1ca3076cafdee2469eef80dda7365832bca841bdf40a03d9be2b7f8dde58a484",
-  "created_at": 1797194452,
+  "pubkey": "202cee39c3c55dffb5bbb43364fd04fcbaabf5aed1a991ba7750cf63bbdb9928",
+  "created_at": 1797197190,
   "kind": 30078,
   "tags": [
    [
@@ -48,7 +48,7 @@
    ],
    [
     "f",
-    "2d71f7f8b8f1a8da"
+    "ec0d58b619536e9a"
    ],
    [
     "alt",
@@ -60,10 +60,10 @@
    ]
   ],
   "content": "{\"app\": \"DigiHan\", \"format\": \"v0.3\", \"center_hash\": \"16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6\"}",
-  "id": "484183a0c368dfbc65d52c8f1063b17a83fa14be042fe015922591995a69635e",
-  "sig": "1f75ad2450cf83fa01dde9b900cb644c470450fbce4b2731df66d2ce884a0e6ce3e0dbbfbe13b16d75b7cb8cd250c72deca9b5364378a453a4da815c1627f7a0"
+  "id": "0276e5b5d4f553f6c6a94f432af0b4b359ae12a510bfdf4959e3aabba7e867ab",
+  "sig": "40b972943ff2b2cb887a6acaf50959d4f7d5d653e88dfe5cbb121d6379e704411916675c66dcc6ddf42a10731c27c15de590d80d7a5cbffdbc3fb138d163e1a1"
  },
  "center_sha256": "16f1b0881e7f93c79b0e5757878fbd6e56d60635ecaf474865ab8ada98ad25f6",
- "t_reg": 1797187253,
- "t_doc": 1797190853
+ "t_reg": 1797189990,
+ "t_doc": 1797193590
 }

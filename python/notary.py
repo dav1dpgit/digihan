@@ -134,7 +134,7 @@ def check_notarized(cert, notary_pub, notary_ts, block_time=None, block_hash_at=
     if fe is None:
         return None
     facts, problems = _json(fe), []
-    out = {"ok": False, "problems": problems, "facts": facts, "person": None}
+    out = {"ok": False, "problems": problems, "facts": facts, "person": None, "registration": None}
     nf = facts.get("notary") or {}
     if nf.get("public_key") != notary_pub.hex():
         problems.append("The certificate names another notary than the one whose seal is on it.")
@@ -176,8 +176,9 @@ def check_notarized(cert, notary_pub, notary_ts, block_time=None, block_hash_at=
         if dhsign.fingerprint(pub) != f["fp"]:
             continue
         for n, b in inner:
-            if b and dhsign.verify_payload(payload, b, {f["fp"].hex(): pub}, regs, block_hash_at, block_time_at)[0]:
-                person = {"pub": pub, "payload": payload, "ts": f["ts"], "doc_name": n, "doc": b, "record": rec}
+            res = dhsign.verify_payload(payload, b, {f["fp"].hex(): pub}, regs, block_hash_at, block_time_at) if b else (False, [], None)
+            if res[0]:
+                person = {"pub": pub, "payload": payload, "ts": f["ts"], "doc_name": n, "doc": b, "record": rec, "reg": res[2]}
                 break
         if person:
             break
@@ -187,6 +188,21 @@ def check_notarized(cert, notary_pub, notary_ts, block_time=None, block_hash_at=
     out["person"] = person
     if any(n == person["doc_name"] and b is not None and b != person["doc"] for n, b in inner):
         problems.append(f"The record carries another file named {person['doc_name']} that is not the signed file.")
+    # release 0.9.0: a record stamped with a registered seal carries the notary's ring and, if the person chose, the
+    # declaration: checked as for any registered seal (SPEC.md 15.3); a ring without its declaration is not checked
+    rings = sorted(set(pagecheck.payloads(rec, "DigiHanRegistrationRing")))
+    if rings:
+        d = next((b for _, b in inner if b and is_declaration(b)), None)
+        if len(rings) != 1 or not _hex(rings[0], 156):
+            problems.append("The record holds more than one notary's ring, or one that cannot be read.")
+        elif d is None:
+            out["registration"] = {"ok": None, "problems": [], "decl": None, "ring": bytes.fromhex(rings[0])}
+        else:
+            ctr = dhsign.reg_tag(person["reg"], "center_hash") if person.get("reg") else None
+            out["registration"] = check_registration(bytes.fromhex(rings[0]), d, person["pub"], ctr,
+                                                     None if f["flags"] & dhsign.FLAG_ANCHOR else f["ts"])
+            if not out["registration"]["ok"]:
+                problems.append("The notary's ring on the person's seal does not match its declaration: " + " ".join(out["registration"]["problems"]))
     if facts.get("signer_public_key") != person["pub"].hex():
         problems.append("The certificate names another signer than the person whose seal is on the record.")
     if facts.get("record_stamped_at") != person["ts"]:

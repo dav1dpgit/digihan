@@ -450,6 +450,10 @@ def test_notary_notarized_document():
     assert has(notary.check_notarized(_nfix("cert_no_record.pdf"), pN, nts), "not attached")
     assert has(notary.check_notarized(_nfix("cert_decoy.pdf"), pN, nts), "another file named")
     assert notary.check_notarized(_nfix("doc.pdf"), pN, nts) is None
+    assert r["registration"] is None
+    g = notary.check_notarized(_nfix("cert_registered.pdf"), pN, nts)
+    assert g["ok"] and g["registration"]["ok"] and g["registration"]["decl"]["name"] == "Test person", g["problems"]
+    assert has(notary.check_notarized(_nfix("cert_registered_bad.pdf"), pN, nts), "notary's ring on the person's seal does not match")
     assert pagecheck.payloads(_nfix("registered_record.pdf"), "DigiHanRegistrationRing") == [X["ring"]]
 
 
