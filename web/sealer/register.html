@@ -302,7 +302,7 @@ input[type=date], input[type=datetime-local] { font: 16px var(--text); padding: 
 <input type="file" id="zIn" accept="application/pdf,.pdf">
 <input type="file" id="rcIn" accept="application/json,.json,application/pdf,.pdf">
 
-<footer>Register a seal v4 · release <span id="relCode">0.12.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>Register a seal v4 · release <span id="relCode">0.13.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <script>
@@ -337,7 +337,7 @@ input[type=date], input[type=datetime-local] { font: 16px var(--text); padding: 
 "use strict";
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-const RELEASE = "0.12.0", WINDOW_S = 90, MM = 72 / 25.4;
+const RELEASE = "0.13.0", WINDOW_S = 90, MM = 72 / 25.4;
 if (DHS.RELEASE !== RELEASE || typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE) {
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open digihan.org/register again.");

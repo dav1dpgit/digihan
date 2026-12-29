@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v41 · release <span id="relCode">0.12.0</span> · format v0.5</div>
+    <div class="v">scanner v42 · release <span id="relCode">0.13.0</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -226,7 +226,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.12.0";
+const RELEASE = "0.13.0";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -251,13 +251,14 @@ async function showResult(r, inside, src) {
   const dg = await crypto.subtle.digest("SHA-256", p);
   $("r_digest").textContent = Array.from(new Uint8Array(dg).slice(0, 4),
     b => b.toString(16).padStart(2, "0")).join("");
-  $("r_geom").textContent = r.geom ? (r.geom.square ? "square · kakuin " : "round · jitsuin ") + r.geom.d + "mm" + (r.ring ? ", inside a notary's ring (" + REG_GEOM.d + " mm)" : "") : "—";
+  $("r_geom").textContent = r.geom ? (r.geom.square && !r.ring ? "square · kakuin " : "round · jitsuin ") + r.geom.d + "mm" + (r.ring ? ", inside a notary's ring (" + REG_GEOM.d + " mm)" : "") : "—";
   $("r_ver").textContent = parsed.ver + (parsed.ver === 2 ? " · a Nostr stamp event" : "") + " (flags " + parsed.flags + ")";
   $("r_fp").textContent = parsed.fp.replace(/(.{4})(?=.)/g, "$1 ");
   $("r_ts").textContent = (parsed.flags & 1) ? "Not checked yet."
     : "Not tied to a Bitcoin block. The time, " + new Date(parsed.ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC, is stated by the signer.";
   $("r_sig").textContent = parsed.sig.slice(0, 24) + "…" + parsed.sig.slice(-8);
-  $("r_corr").textContent = r.corrected === null ? "—" : r.corrected + " byte(s)";
+  $("r_corr").textContent = r.corrected === null ? "—" : r.corrected + " byte(s)"
+    + (r.missing ? "; part of the ring is missing, " + r.missing + " more byte(s), restored by the error correction" : "");   // v42
   $("r_frames").textContent = frames;
   $("r_src").textContent = src ? src.from : (frames > 1 ? "the camera" : "a photo");
   say("");
@@ -288,7 +289,8 @@ function loop() {
       const { g, w, h, d } = grayFrom(video, video.videoWidth, video.videoHeight);
       const t0 = performance.now();
       // v27: every third frame is read by the ink's colour (a seal with a transparent background on a picture)
-      const r = frames % 3 === 0 ? decodeInkFrame(inkGray(d, w, h), w, h) : decodeGray(g, w, h);
+      // v42: on every third frame, when the ordinary reading finds nothing, a ring with a part missing is looked for too
+      const r = frames % 3 === 0 ? decodeInkFrame(inkGray(d, w, h), w, h) : decodeGray(g, w, h) || (frames % 3 === 1 ? decodeDamaged(g, w, h) : null);
       const ms = Math.round(performance.now() - t0);
       if (r) { busy = false; showResult(withRing(r, g, w, h)); return; }
       if (frames % 4 === 0) say("scanning · " + frames + " frames · " + ms + "ms");
@@ -893,7 +895,7 @@ function showSigned(c, d, k, r) {
 // notary comes only from the public registry of notaries (signed with the provider's private key) and, for the
 // examples, digihan.org's sample list; never from the files themselves.
 function withRing(r, gray, w, h) {               // the notary's ring, read once the seal inside it is read (digihan.js)
-  if (r && !r.ring) { try { const g = decodeRegistration(gray, w, h, r); if (g) r.ring = g.data; } catch (e) {} }
+  if (r && !r.ring) { try { const g = decodeRegistration(gray, w, h, r) || decodeRegistrationDamaged(gray, w, h, r); if (g) r.ring = g.data; } catch (e) {} }
   return r;
 }
 const PROVIDER = null;                           // the provider's public key (hex) that signs the registry of notaries: not published yet
@@ -1249,14 +1251,16 @@ async function checkStampedPdf2(f, b) {
     return showResult({ data: meta || DHV.unhex(sets[0]), geom: null, corrected: null }, null, { from: f.name,
       mismatchTitle: "This PDF holds more than one notary's ring", mismatch: "A PDF changed after it was made can hold one ring the scanner reads and another a PDF viewer goes by. Do not rely on this PDF." });
   }
-  let drawn = null;
+  let drawn = null; const images = await pdfImages(b);
   // v22: every seal drawn in the PDF is read; the one that matches the stored seal data wins (a picture shown
   // on a later page may itself contain a different seal)
-  for (const im of await pdfImages(b)) {
+  for (const im of images) {
     const r = withRing(decodePhoto(im.g, im.w, im.h), im.g, im.w, im.h); if (!r) continue;
     if (!meta || DHV.hex(r.data) === DHV.hex(meta)) { drawn = r; break; }
     if (!drawn) drawn = r;
   }
+  // v42: a scan of a printed page, say, with a part of the ring missing
+  if (!meta && !drawn) for (const im of images) { drawn = withRing(decodeDamaged(im.g, im.w, im.h), im.g, im.w, im.h); if (drawn) break; }
   if (!meta && !drawn) { say("no DigiHan seal found in that PDF"); offerLookup(f.name, b); return; }
   frames = 1;
   const inside = { list: await pdfAttachments(b), from: f.name, container: { name: f.name, bytes: b, kind: "pdf", signedName: pdfSignedName(b) } };
@@ -1540,7 +1544,8 @@ $("fileIn").addEventListener("change", async ev => {
     // v7: a photo or screenshot is searched for the seal's outline (a dark toolbar or an off-center seal
     // no longer hides it), and tried inverted for a seal shown light on dark. v27: then read by the ink's
     // colour, for a seal with a transparent background
-    const r = withRing(decodePhoto(g, w, h), g, w, h) || decodeInk(inkGray(d, w, h), w, h);
+    // v42: then for a ring with a part missing; and the notary's ring is looked for whichever way the seal was read
+    const r = withRing(decodePhoto(g, w, h) || decodeInk(inkGray(d, w, h), w, h) || decodeDamagedPicture(d, w, h), g, w, h);
     if (r) showResult(r, inside);
     else { say("no seal decoded in that photo — try closer or flatter"); if (raw) offerLookup(f.name, raw); }
     ev.target.value = "";

@@ -258,9 +258,11 @@ node web/sealer/publish.test.js         # public records, Blossom uploads, the p
 node web/sealer/name.test.js            # the signer's name: reading the profile, asking the domain, publishing it
 node web/scanner/pagecheck.test.js      # the pages, picture and attached files a stamped file shows, against the signed file
 node web/scanner/notary.test.js         # registered seals (the notary's ring) and notarized documents
+node web/scanner/damaged.test.js        # a ring with a part missing: the second reading, and that it never reads falsely
 python tests/vectors/run_vectors.py     # the test vectors, against the Python code
 node tests/vectors/run_vectors.js       # the test vectors, against the browser code
 cd tests && python make_frames.py && node decode_frames.js          # 220 camera-damaged frames
+cd tests && python make_damaged.py && node read_damaged.js          # seals with 1/16 to 3/16 of the ring missing
 cd tests && python make_screens.py && node decode_frames.js photo screens   # 60 phone screenshots
 cd tests && python make_nested.py && node decode_frames.js photo nested     # 150 seals inside seals
 ```

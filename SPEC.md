@@ -81,6 +81,13 @@ Stream = sync word (28 bits) ‖ Reed–Solomon codeword (123 bytes, most signif
 * Reed–Solomon: RS(123, 78) over GF(2⁸), primitive polynomial 0x11D, generator α = 2, first consecutive
   root α⁰, 45 parity bytes appended to the 78 payload bytes (systematic). Corrects up to 22 byte errors.
 
+A reader MAY tell the error correction which bytes are missing, because a part of the ring is blank, covered or torn
+off: `w` wrong and `m` missing bytes are repaired while `2w + m` is at most 45. Such a reader SHOULD leave at least 8 of
+the 45 unused (`2w + m` at most 37), so that data which is not a seal is not read as one. A part missing through all five
+tracks takes 16 to 23 bytes when it is 1/8 of the ring. The part can hold the start mark, the key bridge and a piece of
+the rim: the eight bridges are 45° apart, so those that are left give the start to one of eight places. A program that
+draws seals SHOULD check its own drawing without this help.
+
 ## 4. Payload (78 bytes)
 
 | Offset | Size | Field |
@@ -326,7 +333,8 @@ reference pages for registering a seal and notarizing a document (15.6), and a r
 (15.5). Added 2026-12-13 (release 0.11.0): cancelling a seal or a registration (section 16, including the registry's
 `cancelled` list) and replacing a stamp (section 17); the canonical JSON profile named `digihan-canonical-json/1`
 (15.1), with the same bytes as before. The ring, payload and signatures are unchanged. Added 2026-12-28 (release
-0.12.0): what a reader says about a public record when only the seal is at hand (13.3).
+0.12.0): what a reader says about a public record when only the seal is at hand (13.3). Added in release 0.13.0: how a
+reader may read a ring with a part missing (section 3); the ring is unchanged, so seals already made can be read this way.
 
 **v0.4 (from v0.3).** Flag bit 0 defined: anchored seals, "made no earlier than block A" (section 11.1).
 OpenTimestamps proofs over the payload, "existed no later than block B" (section 11.2). Block data from a

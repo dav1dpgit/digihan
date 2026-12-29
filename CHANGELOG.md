@@ -1,5 +1,28 @@
 # Changelog
 
+## v0.13.0 (2026-12-28): seals with a part of the ring missing
+
+* Scanner v42: a second reading (`digihan.js`, `decodeDamaged`), for a seal the first could not read. It reads a ring
+  with about 1/8 missing wherever the missing part is: blank, inked over, cut or torn off, or covered. Before, a break
+  in the rim, a hidden start mark or a hidden 12 o'clock bridge could stop the reading, although the error correction
+  had bytes to spare. The new reading fits the rim to the part that is there, finds the start from the bridges that are
+  left, and tells the error correction which bytes are missing.
+* The same for a registered seal with the part missing from both rings (`decodeRegistrationDamaged`).
+* 8 of the 45 spare bytes are never used up, so that data which is not a seal is not read as one. A seal drawn inside
+  another seal's artwork is not given as the answer when the outer ring cannot be read.
+* The camera runs it on every third frame, and only when the first reading finds nothing; the photo button runs it last,
+  and so does a PDF with no seal data in it (a scan of a printed page). The result's details say how many bytes were
+  missing. The first reading is unchanged.
+* The stamping page still checks each seal it draws with the first reading alone, so a drawing with a fault is not saved.
+* The notary's ring is now looked for in a photo whichever way the seal inside it was read, and a registered seal is no
+  longer described as square in the result's details.
+* `tests/make_damaged.py` and `read_damaged.js`: 2,304 computer-made frames with simulated tilt, blur, noise and paper
+  texture. With up to 1/8 blank, inked, cut or covered, 1,149 of 1,152 read; none was read as other data. Not yet tested
+  on photos of printed seals. New: `web/scanner/damaged.test.js`.
+* The ring, its error correction and the format are unchanged: seals already made are read this way too. The Python tools
+  read whole rings only, as before.
+* Stamping page, Register a seal and the registry of notaries: release number only.
+
 ## v0.12.0 (2026-12-28): the pages of PDFs with limits, the seal image, and public records on the scanner
 
 * Stamping page v36: a PDF that opens without a password but limits printing or copying was stamped with only the cover

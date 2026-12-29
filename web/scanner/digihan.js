@@ -2,11 +2,12 @@
 // 2026-11-24 (release 0.6.2): a seal inside a seal — the outermost ring wins (see outermost(), below)
 // 2026-11-24 (release 0.6.4): a stamped picture's seal is also found by its white disc (see sealPlates(), below)
 // 2026-11-24 (release 0.6.5): a seal with a transparent background is read by its ink's colour (see inkGray(), below)
+// 2026-12-28 (release 0.13.0): a second reading, for a ring with a part missing (see decodeDamaged(), below)
 // Payload: 78 bytes = ver(4b)|flags(4b)|fingerprint(64b)|timestamp(40b)|sig(512b)
 // Stream: 28-bit sync 0xE769C57 || RS(123,78) codeword bits, track-major from the innermost
 // track; bit 0 starts at 12 o'clock under the key bridge and the stream runs clockwise.
 "use strict";
-const DECODER_RELEASE = "0.12.0";      // the scanner page compares this with its own release (an older copy shows up)
+const DECODER_RELEASE = "0.13.0";      // the scanner page compares this with its own release (an older copy shows up)
 
 // v0.2: 28-bit sync 0xE769C57 (low cyclic autocorrelation, runs <= 3).
 // 28 + 8*(78+45) === 1012 === ring capacity: no blank arc, spare capacity
@@ -935,7 +936,352 @@ function decodeRegistration(gray, w, h, inner) {
   return { ...r, cx, cy };
 }
 
+// ---------------- a ring with a part missing (release 0.13.0) ----------------
+// The reading above needs three things that a missing part of the ring can take away: a rim with no large break, the
+// eight bridges with the 12 o'clock one among them, and the start mark. It also counts a missing byte as a wrong one,
+// and the error correction repairs 22 wrong bytes but 45 missing ones, when it is told which are missing. The reading
+// below is a second one, for a picture the first could not read. The ring itself is as it always was. In order:
+//   1. the rim: every round outline in the picture, its ellipse fitted to the part that is there (ellipseFrom)
+//   2. the missing part: the sectors of the ring where ink and paper cannot be told apart (blank, or inked over)
+//   3. the turn: from the bridges that are left, whose spacing is known, then from where the dots are clearest
+//   4. the error correction, told which bytes are missing, with SPARE of its 45 left unused
+// SPARE is what keeps a false reading out: data that is not a seal passes with a chance of 1 in 2^64, or less.
+// The stamping page does not use this reading: a seal it draws must be read back by the first one.
+const SPARE = 8;
+function rsDecodeMissing(cw, lost) {      // lost: which bytes are missing -> {cw, data}|null
+  const free = NSYM - SPARE - lost.length;
+  if (free < 0) return null;
+  const msg = Uint8Array.from(cw), n = msg.length;
+  for (const p of lost) msg[p] = 0;
+  const synd = calcSyndromes(msg);
+  if (Math.max(...synd) === 0) return { cw: msg, data: msg.slice(0, n - NSYM) };
+  // the syndromes with the missing bytes taken out (Forney): what is left tells of wrong bytes only
+  const f = synd.slice(1);
+  for (const p of lost) {
+    const x = gpow(2, n - 1 - p);
+    for (let j = 0; j < f.length - 1; j++) f[j] = gmul(f[j], x) ^ f[j + 1];
+    f.pop();
+  }
+  let loc = [1], old = [1];               // Berlekamp-Massey, as findErrorLocator
+  for (let i = 0; i < f.length; i++) {
+    let d = f[i];
+    for (let j = 1; j < loc.length && j <= i; j++) d ^= gmul(loc[loc.length - 1 - j], f[i - j]);
+    old.push(0);
+    if (d === 0) continue;
+    if (old.length > loc.length) { const t = old.map(v => gmul(v, d)); old = loc.map(v => gdiv(v, d)); loc = t; }
+    const s = old.map(v => gmul(v, d)), off = loc.length - s.length;
+    for (let j = 0; j < s.length; j++) loc[off + j] ^= s[j];
+  }
+  while (loc.length && loc[0] === 0) loc.shift();
+  if (2 * (loc.length - 1) > free) return null;
+  const wrong = findErrors(loc.slice().reverse(), n);
+  if (!wrong || wrong.some(p => lost.includes(p))) return null;
+  const out = correctErrata(msg, synd, lost.concat(wrong));
+  if (!out || Math.max(...calcSyndromes(out)) !== 0) return null;
+  return { cw: out, data: out.slice(0, n - NSYM) };
+}
+
+// an ellipse through points of which a part are wrong (a gap, a blot, something touching the rim): fitted to six points
+// at a time, the fit that most points lie on wins, then fitted again to those. The draws are fixed, so the same picture
+// always gives the same answer. -> {ctr, M, share: how many of the `of` directions lie on it}
+function ellipseFrom(pts, tol, of) {
+  if (pts.length < 40) return null;
+  let seed = 1;
+  const next = () => (seed = (seed * 48271) % 2147483647) % pts.length;
+  const V = e => inv2(e.M) || [[0, 0], [0, 0]];
+  const away = (v, e, [x, y]) => {
+    const dx = x - e.ctr[0], dy = y - e.ctr[1];
+    return Math.abs(Math.hypot(v[0][0] * dx + v[0][1] * dy, v[1][0] * dx + v[1][1] * dy) - 1) / tol;
+  };
+  const on = e => { const v = V(e); return pts.filter(p => away(v, e, p) <= 1); };
+  const close = e => { const v = V(e); let s = 0; for (const p of pts) { const d = away(v, e, p); if (d < 1) s += 1 - d * d; } return s; };
+  const fair = e => {                     // no flatter than a seal seen at 45 degrees
+    const a = e.M[0][0], b = e.M[0][1], d = e.M[1][1], m = (a + d) / 2, q = Math.hypot((a - d) / 2, b);
+    return m - q > 0 && (m + q) / (m - q) < 1.5;
+  };
+  let best = null, n = 0;
+  for (let i = 0; i < 70; i++) {
+    const e = fitEllipse(Array.from({ length: 6 }, () => pts[next()]));
+    if (!e || !fair(e)) continue;
+    const k = close(e);
+    if (k > n) { n = k; best = e; if (k > 0.9 * pts.length) break; }
+  }
+  for (let i = 0; best && i < 2; i++) {
+    const p = on(best); if (p.length < 40) return null;
+    const e = fitEllipse(p); if (!e || !fair(e) || close(e) < n) break;
+    best = e; n = close(e);
+  }
+  return best && { ctr: best.ctr, M: best.M, share: on(best).length / of };
+}
+
+// round outlines, largest first: the picture at half size, each pixel compared with its own surroundings (so a shadow
+// across the page does not matter), the connected shapes, and an ellipse fitted to each shape's outer edge
+function roundOutlines(gray, w, h) {
+  const W = w >> 1, H = h >> 1, small = new Uint8Array(W * H), sum = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0; y < H; y++) for (let x = 0, row = 0; x < W; x++) {
+    const i = 2 * y * w + 2 * x, v = (gray[i] + gray[i + 1] + gray[i + w] + gray[i + w + 1]) >> 2;
+    small[y * W + x] = v; row += v; sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row;
+  }
+  const R = Math.max(12, Math.min(W, H) >> 4), bin = new Uint8Array(W * H), mean = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const y0 = Math.max(0, y - R), y1 = Math.min(H, y + R + 1);
+    for (let x = 0; x < W; x++) {
+      const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R + 1);
+      const s = sum[y1 * (W + 1) + x1] - sum[y0 * (W + 1) + x1] - sum[y1 * (W + 1) + x0] + sum[y0 * (W + 1) + x0];
+      const m = mean[y * W + x] = s / ((y1 - y0) * (x1 - x0));
+      if (small[y * W + x] < 0.88 * m) bin[y * W + x] = 1;
+    }
+  }
+  const list = new Int32Array(W * H), shapes = [];
+  for (let s = 0, end = 0; s < W * H; s++) {
+    if (bin[s] !== 1) continue;
+    const from = end; let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    list[end++] = s; bin[s] = 2;
+    for (let i = from; i < end; i++) {
+      const p = list[i], px = p % W, py = (p / W) | 0;
+      if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const qx = px + dx, qy = py + dy;
+        if (qx < 0 || qy < 0 || qx >= W || qy >= H) continue;
+        const q = qy * W + qx;
+        if (bin[q] === 1) { bin[q] = 2; list[end++] = q; }
+      }
+    }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (Math.min(bw, bh) < 75 || bw / bh > 1.7 || bh / bw > 1.7) continue;      // no readable seal is smaller
+    shapes.push({ from, end, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, area: bw * bh });
+  }
+  shapes.sort((a, b) => b.area - a.area);
+  const out = [];
+  for (const s of shapes.slice(0, 6)) {
+    const D = 360, far = new Float64Array(D), at = new Int32Array(D).fill(-1);
+    for (let i = s.from; i < s.end; i++) {
+      const dx = list[i] % W - s.cx, dy = ((list[i] / W) | 0) - s.cy, r = dx * dx + dy * dy;
+      const k = Math.floor((Math.atan2(dy, dx) / (2 * Math.PI) + 1) * D) % D;
+      if (r > far[k]) { far[k] = r; at[k] = list[i]; }
+    }
+    const pts = []; for (const p of at) if (p >= 0) pts.push([2 * (p % W) + 1, 2 * ((p / W) | 0) + 1]);
+    const e = ellipseFrom(pts, 0.015, D);
+    if (e && e.share >= 0.5) { out.push(e); continue; }
+    // not round: a square seal's frame, perhaps. Its rim is the second line met on the way in from outside
+    const in2 = [], cx = 2 * s.cx + 0.5, cy = 2 * s.cy + 0.5, far2 = Math.hypot(w, h);
+    for (let k = 0; k < D; k++) {
+      const ct = Math.cos(k * 2 * Math.PI / D), st = Math.sin(k * 2 * Math.PI / D);
+      let r = Math.min(far2, ct ? (ct > 0 ? w - 2 - cx : cx) / Math.abs(ct) : far2, st ? (st > 0 ? h - 2 - cy : cy) / Math.abs(st) : far2), lines = 0, ink = 0;
+      for (const end = 0.35 * r; r > end; r--) {
+        const x = (cx + r * ct) | 0, y = (cy + r * st) | 0, was = ink;
+        ink = gray[y * w + x] < 0.88 * mean[Math.min(H - 1, y >> 1) * W + Math.min(W - 1, x >> 1)] ? 1 : 0;
+        if (ink && !was && ++lines === 2) { in2.push([x, y]); break; }
+      }
+    }
+    const q = ellipseFrom(in2, 0.015, D);
+    if (q && q.share >= 0.45) out.push(q);
+  }
+  return out;
+}
+
+// one ring line near a known ellipse, in 360 directions, from hi to lo (shares of that ellipse's radius), as an ellipse:
+// "edge" is the first step from paper to ink on the way in, "line" the middle of the darkest line there
+function ringLine(im, near, hi, lo, what) {
+  const n = 40, pts = [], v = new Float32Array(n);
+  for (let k = 0; k < 360; k++) {
+    const a = k * Math.PI / 180, ux = near.M[0][0] * Math.cos(a) + near.M[0][1] * Math.sin(a), uy = near.M[1][0] * Math.cos(a) + near.M[1][1] * Math.sin(a);
+    let mn = 1e9, mx = -1e9, im0 = 0;
+    for (let i = 0; i < n; i++) {
+      const r = hi + (lo - hi) * i / (n - 1), x = near.ctr[0] + r * ux, y = near.ctr[1] + r * uy;
+      v[i] = bil(im, x, y); if (v[i] < mn) { mn = v[i]; im0 = i; } if (v[i] > mx) mx = v[i];
+    }
+    if (mx - mn < 24) continue;
+    const th = (mn + mx) / 2; let at = -1;
+    if (what === "edge") { for (let i = 1; i < n && at < 0; i++) if (v[i] < th && v[i - 1] >= th) at = i - (th - v[i]) / Math.max(1e-6, v[i - 1] - v[i]); }
+    else {
+      let i0 = im0, i1 = im0, s = 0, t = 0; while (i0 > 0 && v[i0 - 1] < th) i0--; while (i1 < n - 1 && v[i1 + 1] < th) i1++;
+      for (let i = i0; i <= i1; i++) { s += th - v[i]; t += i * (th - v[i]); }
+      if (i0 > 0 && i1 < n - 1 && s > 0) at = t / s;
+    }
+    if (at < 0) continue;
+    const r = hi + (lo - hi) * at / (n - 1);
+    pts.push([near.ctr[0] + r * ux, near.ctr[1] + r * uy]);
+  }
+  return ellipseFrom(pts, 0.008, 360);
+}
+const between = (a, b, f) => ({ ctr: a.ctr.map((x, i) => x + f * (b.ctr[i] - x)), M: a.M.map((r, i) => r.map((x, j) => x + f * (b.M[i][j] - x))) });
+const sized = (e, k) => ({ ctr: e.ctr, M: e.M.map(r => r.map(x => x * k)) });
+// the locator ring at its outer edge, from the middle of its line and the rim; without it, the rim's own shape, smaller
+function locatorFrom(im, rim, g) {
+  const mid = (g.rLocOut + g.rLocator) / 2, R = g.rRimOut;
+  const e = ringLine(im, rim, (g.rBandIn + 0.1) / R, (g.rCenter + 0.35) / R, "line");
+  if (!e || e.share < 0.3) return sized(rim, g.rLocOut / R);
+  return between(e, rim, (g.rLocOut - mid) / (R - mid));
+}
+
+const TURN = 2880, ANGLES = Array.from({ length: TURN }, (_, i) => i * 2 * Math.PI / TURN);      // eighths of a degree
+const COS = ANGLES.map(Math.cos), SIN = ANGLES.map(Math.sin), onTurn = i => ((i % TURN) + TURN) % TURN;
+// the ring inside a known rim, read with a part missing -> {data, corrected, missing, turn}|null
+function readRing(im, g, rim) {
+  const scale = Math.sqrt(Math.abs(rim.M[0][0] * rim.M[1][1] - rim.M[0][1] * rim.M[1][0])) / g.rRimOut;
+  if (scale * g.module < 2.5) return null;                                                      // as decodeWithGeom
+  const anch = [rim, locatorFrom(im, rim, g)], patch = g.module * scale * 0.22;
+  const line = r => samplePts(im, ringXY(anch, g, r, ANGLES), patch);
+  const T = g.trackR.map(line), B = line((g.rCenter + g.rLocator) / 2), LINE = [line((g.rRimOut + g.rRimIn) / 2), line((g.rLocOut + g.rLocator) / 2)];
+  // 72 sectors of 5 degrees: how far apart ink and paper are in each, and the grey halfway between them
+  const S = 72, W = TURN / S, level = new Float32Array(S), half = new Float32Array(S), con = new Float32Array(S);
+  for (let s = 0; s < S; s++) {
+    const v = new Float32Array(W * T.length);
+    T.forEach((t, i) => v.set(t.subarray(s * W, (s + 1) * W), i * W)); v.sort();
+    const lo = v[(0.1 * v.length) | 0], hi = v[(0.9 * v.length) | 0];
+    level[s] = (lo + hi) / 2; half[s] = Math.max(1, (hi - lo) / 2); con[s] = (hi - lo) / (hi + lo + 16);
+  }
+  const med = con.slice().sort()[S >> 1], gone = con.map(c => c < 0.5 * med ? 1 : 0);
+  if (med < 0.08 || gone.reduce((a, b) => a + b, 0) > S / 3) return null;
+  // from here on: +1 is ink, -1 is paper, 0 is not known
+  const tone = t => t.map((v, i) => { const s = (i / W) | 0; return gone[s] ? 0 : Math.max(-1, Math.min(1, (level[s] - v) / half[s])); });
+  const Q = T.map(tone), b = tone(B);
+  // something with its own light and dark (a printed slip) can cover a part: there the rim and the locator ring are not
+  // whole lines of ink, with paper inside the locator ring. Such a sector is in doubt: read both ways, below
+  const lines = LINE.map(tone), doubt = new Uint8Array(S);
+  for (let s = 0; s < S; s++) {
+    const part = (t, sign) => { let n = 0; for (let i = s * W; i < (s + 1) * W; i++) if (sign * t[i] > 0) n++; return n / W; };
+    if (!gone[s] && (part(lines[0], 1) < 0.6 || part(lines[1], 1) < 0.6 || part(b, 1) > 0.9)) doubt[s] = 1;
+  }
+
+  // the bridges: eight, 45 degrees apart; where they are present and the places between them are paper
+  const bar = new Float32Array(TURN), near = new Float32Array(TURN), K = 9;
+  let run = 0; for (let i = -K; i <= K; i++) run += b[onTurn(i)];
+  for (let i = 0; i < TURN; i++) { bar[i] = run / (2 * K + 1); run += b[onTurn(i + K + 1)] - b[onTurn(i - K)]; }
+  for (let i = 0; i < TURN; i++) { let m = -1; for (let d = -16; d <= 16; d += 2) m = Math.max(m, bar[onTurn(i + d)]); near[i] = m; }
+  const EIGHTH = TURN / 8, seen = i => !gone[(onTurn(i) / W) | 0];
+  let phase = -1, top = 0.6;
+  for (let p = 0; p < EIGHTH; p += 4) {
+    let s = 0, n = 0, u = 0, m = 0;
+    for (let j = 0; j < 8; j++) {
+      const i = p + j * EIGHTH, k = i + EIGHTH / 2;
+      if (seen(i)) { s += near[onTurn(i)]; n++; }
+      if (seen(k)) { u += bar[onTurn(k)]; m++; }
+    }
+    if (n >= 4 && m && s / n - u / m > top) { top = s / n - u / m; phase = p; }
+  }
+  if (phase < 0) return null;
+  rim.ring = top > 1.2;                    // it has a seal's bridges, whether its data can be read or not
+  // a tilted view moves each bridge a little from its place: an offset, and one and two waves around the ring
+  let c = [0, 0, 0, 0, 0];
+  const off = [];
+  for (let j = 0; j < 8; j++) {
+    const i = phase + j * EIGHTH; if (!seen(i)) continue;
+    let m = -1; for (let d = -40; d <= 40; d++) m = Math.max(m, bar[onTurn(i + d)]);
+    let s = 0, n = 0; for (let d = -40; d <= 40; d++) if (bar[onTurn(i + d)] >= m - 0.15) { s += d; n++; }
+    if (m > 0) off.push([i, s / n]);
+  }
+  const mids = off.map(o => o[1]).sort((x, y) => x - y), mid = mids.length ? mids[mids.length >> 1] : 0;
+  const fit = off.filter(o => Math.abs(o[1] - mid) <= 24);
+  c[0] = mid;
+  if (fit.length >= 5) {                   // least squares, by turns; enough for three numbers
+    for (let r = 0; r < 12; r++) for (let q = 0; q < 3; q++) {
+      let s = 0, n = q ? 0.5 : 0;
+      for (const [i, d] of fit) { const f = [1, COS[onTurn(i)], SIN[onTurn(i)]]; s += f[q] * (d - (c[0] * f[0] + c[1] * f[1] + c[2] * f[2] - c[q] * f[q])); n += f[q] * f[q]; }
+      c[q] = s / n;
+    }
+  }
+  const place = (a, k) => { const i = onTurn(Math.round(a)), t = onTurn(2 * i); return onTurn(Math.round(a + k[0] + k[1] * COS[i] + k[2] * SIN[i] + k[3] * COS[t] + k[4] * SIN[t])); };
+  // how clear the dots are when the ring starts at `a`: 1 when every place is all ink or all paper
+  const clear = (a, k, step) => {
+    let s = 0, n = 0;
+    for (let t = 0; t < g.nTracks; t++) { const C = g.cells[t], q = Q[t]; for (let i = 0; i < C; i += step) { const x = place(a + (i + 0.43) * TURN / C, k); if (gone[(x / W) | 0]) continue; s += Math.abs(q[x]); n++; } }
+    return n ? s / n : 0;
+  };
+  // a start one dot too early or too late is almost as clear as the right one, so each clear place near each of the
+  // eight bridges is tried, the nearest to its bridge first
+  const starts = [];
+  for (let j = 0; j < 8; j++) {
+    const at = []; for (let d = -24; d <= 24; d += 2) at.push(clear(phase + j * EIGHTH + d, c, 2));
+    for (let i = 1; i < at.length - 1; i++) if (at[i] > 0.4 && at[i] >= at[i - 1] && at[i] > at[i + 1]) starts.push([Math.abs(2 * i - 24), phase + j * EIGHTH + 2 * i - 24]);
+  }
+  starts.sort((x, y) => x[0] - y[0]);
+  const L = SYNC_BITS.length, nBytes = PAYLOAD_BYTES + NSYM;
+  for (const [, a] of starts) {
+    const k = c.slice();
+    let shown = 0, same = 0;               // what is left of the start mark must agree
+    for (let i = 0; i < L; i++) { const x = place(a + (i + 0.43) * TURN / g.cells[0], k), z = (x / W) | 0; if (!gone[z] && !gone[(z + 1) % S] && !gone[(z + S - 1) % S]) { shown++; if ((Q[0][x] > 0 ? 1 : 0) === SYNC_BITS[i]) same++; } }
+    if (shown >= 8 && same < 0.72 * shown) continue;
+    // the offsets, made exact where the dots are clearest: a coarse look at the first three, then all five by small steps
+    let best = clear(a, k, 2); const k0 = k.slice();
+    for (let x = -8; x <= 8; x += 4) for (let y = -8; y <= 8; y += 4) for (let z = -4; z <= 4; z += 2) {
+      const t = [k0[0] + z, k0[1] + x, k0[2] + y, 0, 0], v = clear(a, t, 2); if (v > best) { best = v; k[0] = t[0]; k[1] = t[1]; k[2] = t[2]; }
+    }
+    best = clear(a, k, 1);
+    for (const step of [2, 1]) for (let r = 0; r < 2; r++) for (let q = 0; q < 5; q++) for (const d of [step, -step]) {
+      for (let m = 0; m < 4; m++) { k[q] += d; const s = clear(a, k, 1); if (s > best) best = s; else { k[q] -= d; break; } }
+    }
+    const val = [], lost = [], odd = [];
+    for (let t = 0; t < g.nTracks; t++) { const C = g.cells[t]; for (let i = 0; i < C; i++) { const x = place(a + (i + 0.43) * TURN / C, k); val.push(Q[t][x]); lost.push(gone[(x / W) | 0]); odd.push(doubt[(x / W) | 0]); } }
+    const cw = new Uint8Array(nBytes), missing = [], doubtful = [], rest = [];
+    for (let y = 0; y < nBytes; y++) {
+      let x = 0, l = 0, o = 0, sure = 1;
+      for (let i = L + 8 * y; i < L + 8 * y + 8; i++) { x = (x << 1) | (val[i] > 0 ? 1 : 0); l |= lost[i]; o |= odd[i]; sure = Math.min(sure, Math.abs(val[i])); }
+      cw[y] = x; if (l) missing.push(y); else { rest.push([sure, y]); if (o) doubtful.push(y); }
+    }
+    // the missing bytes, with them those in doubt (or not), and the least clear ones (at the edge of the damage, or
+    // blurred), a few at a time
+    const free = NSYM - SPARE - missing.length; if (free < 0) continue;
+    rest.sort((x, y) => x[0] - y[0]);
+    for (const extra of doubtful.length && doubtful.length <= free ? [doubtful, []] : [[]]) {
+      const left = free - extra.length, more = rest.map(x => x[1]).filter(y => !extra.includes(y));
+      for (const n of new Set([0, left >> 2, left >> 1, (3 * left) >> 2, left])) {
+        const r = rsDecodeMissing(cw, missing.concat(extra, more.slice(0, n)));
+        if (!r) continue;
+        if (r.data[0] >> 4 === 0) continue;                                                     // version 0 is never a seal, as in bitsToPayload
+        return { data: r.data, corrected: rest.filter(([, y]) => r.cw[y] !== cw[y]).length, missing: missing.length, scale, turn: place(a, k) * 2 * Math.PI / TURN };
+      }
+    }
+  }
+  return null;
+}
+// a square frame around the ring that was read: ink along its four sides
+function hasFrame(im, rim, turn) {
+  const g = PROFILES[1], d = (g.rRimOut + g.frameGap + g.frameW / 2) / g.rRimOut, p = (g.rRimOut + g.frameGap / 2) / g.rRimOut; let ink = 0, n = 0;
+  for (let s = 0; s < 4; s++) for (let i = -12; i <= 12; i++) {
+    const at = (q, t) => { const a = turn + s * Math.PI / 2, x = q * Math.cos(a) - t * Math.sin(a), y = q * Math.sin(a) + t * Math.cos(a);
+      return bil(im, rim.ctr[0] + rim.M[0][0] * x + rim.M[0][1] * y, rim.ctr[1] + rim.M[1][0] * x + rim.M[1][1] * y); };
+    const t = i / 13; if (Math.abs(t) < 0.3) continue;       // near the middle of a side the rim is too close to compare
+    n++; if (at(d, t) < at(p, t) - 24) ink++;
+  }
+  return ink > 0.6 * n;
+}
+const REG_RATIO = 58.2 / 45;                                 // the notary's ring around a seal: REG_GEOM below
+function decodeDamaged(gray, w, h) {
+  const im = { g: gray, w, h };
+  const found = (r, rim, g) => ({ data: r.data, corrected: r.corrected, missing: r.missing, geom: hasFrame(im, rim, r.turn) ? PROFILES[1] : g, scale: r.scale,
+                                  cx: rim.ctr[0], cy: rim.ctr[1], rimPx: r.scale * g.rRimOut, rim: { ctr: rim.ctr, M: rim.M } });
+  const around = [];                       // larger rings that could not be read: a seal inside one is its artwork, not the answer
+  const alone = r => around.some(o => encloses(o, r)) ? null : r;
+  for (const o of roundOutlines(gray, w, h).slice(0, 4)) {
+    const g = PROFILES[0], e = ringLine(im, o, 1.06, 0.95, "edge"), rim = e && e.share >= 0.4 ? e : o;
+    const r = readRing(im, g, rim); if (r) return alone(found(r, rim, g));
+    if (rim.ring) { around.push({ cx: rim.ctr[0], cy: rim.ctr[1], rimPx: Math.sqrt(Math.abs(rim.M[0][0] * rim.M[1][1] - rim.M[0][1] * rim.M[1][0])) }); continue; }
+    // the outline may be a notary's ring: the seal is inside it, and its rim is looked for where it must be
+    const inner = ringLine(im, sized(rim, 1 / REG_RATIO), 1.045, 0.97, "edge");
+    if (inner && inner.share >= 0.35) { const q = readRing(im, g, inner); if (q) return alone(found(q, inner, g)); }
+  }
+  return null;
+}
+// a still picture (RGBA) the first reading could not read: in grey, by the ink's colour, and light on dark
+function decodeDamagedPicture(rgba, w, h) {
+  const gray = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = (rgba[i] * 299 + rgba[i + 1] * 587 + rgba[i + 2] * 114) / 1000 | 0;
+  return decodeDamaged(gray, w, h) || decodeDamaged(inkGray(rgba, w, h), w, h) || decodeDamaged(gray.map(v => 255 - v), w, h);
+}
+// the notary's ring around a seal that was read, when decodeRegistration could not read it
+function decodeRegistrationDamaged(gray, w, h, inner) {
+  if (!inner || !inner.rimPx || !inner.geom) return null;
+  const im = { g: gray, w, h }, own = inner.rim || { ctr: [inner.cx, inner.cy], M: [[inner.rimPx, 0], [0, inner.rimPx]] };
+  const e = ringLine(im, sized(own, REG_RATIO), 1.08, 0.94, "edge");
+  if (!e || e.share < 0.35) return null;
+  const r = readRing(im, REG_GEOM, e);
+  return r && { data: r.data, corrected: r.corrected, missing: r.missing, geom: REG_GEOM, scale: r.scale, cx: e.ctr[0], cy: e.ctr[1], rimPx: r.scale * REG_GEOM.rRimOut };
+}
+
 if (typeof module !== "undefined") {
   module.exports = { DECODER_RELEASE, decodeGray, decodePhoto, decodePicture, decodeInk, decodeInkFrame, inkGray, decodeCorners, decodePlates, sealPlates, sealOutlines, decodeWithGeom, makeImg, Geometry, PROFILES,
-                     parsePayload, rsDecode, decodeRegistration, REG_GEOM };
+                     parsePayload, rsDecode, decodeRegistration, REG_GEOM,
+                     rsDecodeMissing, decodeDamaged, decodeDamagedPicture, decodeRegistrationDamaged };
 }
