@@ -141,7 +141,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v43 · release <span id="relCode">0.13.1</span> · format v0.5</div>
+    <div class="v">scanner v44 · release <span id="relCode">0.13.2</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -240,7 +240,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.13.1";
+const RELEASE = "0.13.2";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -265,7 +265,7 @@ async function showResult(r, inside, src) {
   const dg = await crypto.subtle.digest("SHA-256", p);
   $("r_digest").textContent = Array.from(new Uint8Array(dg).slice(0, 4),
     b => b.toString(16).padStart(2, "0")).join("");
-  $("r_geom").textContent = r.geom ? (r.geom.square && !r.ring ? "square · kakuin " : "round · jitsuin ") + r.geom.d + "mm" + (r.ring ? ", inside a notary's ring (" + REG_GEOM.d + " mm)" : "") : "—";
+  $("r_geom").textContent = r.geom ? (r.geom.square && !r.ring ? "square, " : "round, ") + r.geom.d + " mm" + (r.ring ? ", inside a notary's ring (" + REG_GEOM.d + " mm)" : "") : "—";
   $("r_ver").textContent = parsed.ver + (parsed.ver === 2 ? " · a Nostr stamp event" : "") + " (flags " + parsed.flags + ")";
   $("r_fp").textContent = parsed.fp.replace(/(.{4})(?=.)/g, "$1 ");
   $("r_ts").textContent = (parsed.flags & 1) ? ""
@@ -551,7 +551,7 @@ async function signerName(pubHex) {
 // checked against which item, from where; its result says Match, No match or Not checked, and why, in full words.
 const MARK = { ok: "✓", bad: "✗", warn: "!", none: "–", wait: "…" };
 const EXPL = "mempool.space and blockstream.info";
-const KEYS_HERE = " against the public keys saved on this phone and on digihan.org's sample list";
+const KEYS_HERE = " against the public keys saved on this phone";
 function mark(id, st) { const m = $(id); m.textContent = MARK[st] || ""; m.className = "m" + (st ? " " + st : ""); }
 function row(markId, textId, st, text) { mark(markId, st); $(textId).textContent = text; }
 function clearChecks(c) {
@@ -568,12 +568,13 @@ function clearChecks(c) {
 }
 // where a public key came from, in words: "the registration inside IMG_8075.jpeg", "the Nostr relay relay.primal.net"
 // v43: before a document is here, the headline says where the public key was found
-const foundText = k => k.source === "saved on this phone" ? "public key is saved on this phone" : k.source === "digihan.org sample list" ? "public key found on digihan.org's sample list"
+const foundText = k => k.source === "saved on this phone" ? "public key is saved on this phone" : k.source === "digihan.org sample list" ? "one of DigiHan's sample seals"
   : /^Nostr \(/.test(k.source) ? "public key found on Nostr (" + k.source.slice(7, -1) + ")" : "public key found in " + k.source;
-const fromText = k => k.source === "saved on this phone" ? "this phone" : k.source === "digihan.org sample list" ? "digihan.org's sample list"
+const fromText = k => k.source === "saved on this phone" ? "this phone" : k.source === "digihan.org sample list" ? "digihan.org"
   : /^Nostr \(/.test(k.source) ? "the Nostr relay " + k.source.slice(7, -1) : k.source;
+const SAMPLE = "One of DigiHan's sample seals.";     // v44: known from the site's registry.json, until the sample seals are remade
 function keyRow(st, text, k) {
-  $("k_key").textContent = "Public key from " + fromText(k) + KEYS_HERE;
+  $("k_key").textContent = "Public key from " + fromText(k) + (text === SAMPLE ? "" : KEYS_HERE);
   row("m_key", "r_signer", st, text);
   $("r_npub").textContent = DHV.npubEncode(k.pub); $("r_npub").classList.remove("hide");
 }
@@ -637,10 +638,10 @@ async function showValid(c, k, r, docText, distinct, d) {
     let level;                                                          // "ok", "warn" or "bad"
     $("saveGo").classList.add("hide"); $("forgetSaved").classList.add("hide");
     if (saved) { level = "ok"; keyRow("ok", "Match: saved on this phone.", k); $("forgetSaved").dataset.pub = pubHex; $("forgetSaved").classList.remove("hide"); }
-    else if (sample) { level = "ok"; keyRow("ok", "Match: on digihan.org's sample list.", k); }
+    else if (sample) { level = "ok"; keyRow("ok", SAMPLE, k); }
     else {
       level = nm && nm.status === "confirmed" ? "ok" : falseName ? "bad" : "warn";
-      keyRow(level === "ok" ? "none" : "warn", "No match: not saved on this phone and not on digihan.org's sample list.", k);
+      keyRow(level === "ok" ? "none" : "warn", "No match: not saved on this phone.", k);
       if (level === "warn") { $("saveGo").dataset.pub = pubHex; $("saveGo").textContent = "Save this public key on this phone"; $("saveGo").classList.remove("hide"); }
     }
     if (pg && pg.status === "differ")            // v35: the signature is good, but the pages shown are not the signed file
@@ -946,15 +947,14 @@ async function notaryRow(c, pubHex, time, what, dated) {
   const who = [e.name, e.commission ? "commission " + e.commission : "", e.jurisdiction].filter(Boolean).join(", ");
   if (c !== current) return { ...st, who };
   $("ck_notary").classList.remove("hide");
-  $("k_notary").textContent = what + " against the public registry of notaries and digihan.org's sample list";
+  $("k_notary").textContent = what + (st.status === "sample" ? "" : " against the public registry of notaries");
   if (st.status === "enrolled") row("m_notary", "r_notary", "ok", "Match: on the public registry of notaries: " + who + ".");
-  else if (st.status === "sample") row("m_notary", "r_notary", "ok", "Match: on digihan.org's sample list: " + who + ".");
+  else if (st.status === "sample") row("m_notary", "r_notary", "ok", "The notary of DigiHan's sample seals: " + who + ".");
   else if (st.status === "lapsed") row("m_notary", "r_notary", "bad", "No match: the commission of " + (e.name || "this notary")
     + (e.commission || e.jurisdiction ? " (" + [e.commission, e.jurisdiction].filter(Boolean).join(", ") + ")" : "")
     + (e.commission_expires && day(time) > e.commission_expires ? " ended on " + e.commission_expires : e.enrolled ? " began on " + String(e.enrolled).slice(0, 10) : " was not in force")
     + ", and " + dated + " " + day(time) + ".");
-  else row("m_notary", "r_notary", "warn", "No match: not on the public registry of notaries" + (PROVIDER ? "" : " (not published yet)")
-    + " and not on digihan.org's sample list.");
+  else row("m_notary", "r_notary", "warn", "No match: not on the public registry of notaries" + (PROVIDER ? "" : " (not published yet)") + ".");
   return { ...st, who };
 }
 async function notaryChecks(c, d, k, r) {
@@ -1003,7 +1003,7 @@ async function notaryChecks(c, d, k, r) {
   if (nz.registration && nz.registration.ok) {
     const d = nz.registration.decl, rs = await DHR.notaryStatus(d.notary.public_key, d.time, await notaryList(), (await registry()).entries || {});
     rg = " The person's seal is registered" + (d.name ? " to " + d.name : "") + " by " + (d.notary.name || "a notary") + " on " + day(d.time) + "; that notary is "
-      + (rs.status === "enrolled" ? "on the public registry of notaries." : rs.status === "sample" ? "on digihan.org's sample list." : rs.status === "lapsed" ? "NOT commissioned then." : "NOT confirmed.");
+      + (rs.status === "enrolled" ? "on the public registry of notaries." : rs.status === "sample" ? "the notary of DigiHan's sample seals." : rs.status === "lapsed" ? "NOT commissioned then." : "NOT confirmed.");
   } else if (nz.registration) rg = " The person's seal has a notary's ring, without its declaration: not checked.";
   row("m_nz", "r_nz", pages && pages.status === "differ" ? "bad" : "ok", "Match: " + (facts.signer_name || "the signer") + "'s seal, stamped " + when + ", over " + p.docName + "." + pg + rg);
   const st = await notaryRow(c, DHV.hex(k.pub), blockTime !== null ? blockTime : f.ts, "Notary's public key", "the notary's seal is dated");
@@ -1012,9 +1012,9 @@ async function notaryChecks(c, d, k, r) {
   if (st.status === "lapsed") return { kind: "bad", headline: "The notary was not commissioned at the time of this seal", why: "" };
   const acted = "certified that " + (facts.signer_name || "the signer") + " appeared in person and acknowledged " + p.docName + ", on " + day(facts.time) + ".";
   if (st.status === "enrolled" || st.status === "sample") return { kind: "ok", headline: "Notarized document · both seals valid",
-    why: "The notary " + st.who + (st.status === "sample" ? " (an example on digihan.org's sample list)" : "") + " " + acted };
+    why: "The notary " + st.who + (st.status === "sample" ? " (an example)" : "") + " " + acted };
   return { kind: "warn", headline: "Both seals valid · notary NOT confirmed",
-    why: "The notary's public key is not on the public registry of notaries or digihan.org's sample list, so the certificate is only what its maker wrote." };
+    why: "The notary's public key is not on the public registry of notaries, so the certificate is only what its maker wrote." };
 }
 async function registeredCheck(c, k, r) {
   $("ck_reg").classList.remove("hide");
@@ -1041,10 +1041,10 @@ async function registeredCheck(c, k, r) {
   const st = await notaryRow(c, dd.notary.public_key, dd.time, "Notary's public key from the declaration", "the registration is dated");
   if (st.status === "lapsed") return { kind: "bad", headline: "The notary was not commissioned when this seal was registered", why: "" };
   if (st.status === "enrolled" || st.status === "sample") return { kind: "ok", headline: "Registered seal of " + dd.name,
-    why: "This public key's private key signed this exact file. The notary " + st.who + (st.status === "sample" ? " (an example on digihan.org's sample list)" : "")
+    why: "This public key's private key signed this exact file. The notary " + st.who + (st.status === "sample" ? " (an example)" : "")
       + " registered this public key to " + dd.name + " on " + day(dd.time) + "." };
   return { kind: "warn", headline: "Signature valid · notary NOT confirmed",
-    why: "The ring matches its declaration, but the notary's public key is not on the public registry of notaries or digihan.org's sample list, so the declaration is only what its maker wrote." };
+    why: "The ring matches its declaration, but the notary's public key is not on the public registry of notaries, so the declaration is only what its maker wrote." };
 }
 async function runCheck() {
   const c = current; if (!c) return;
@@ -1075,7 +1075,7 @@ async function runCheck() {
   }
   // v43: whether this public key is known here is said at once. No check mark yet: a ring can be copied or made up, and
   // only the signature, checked over the document, shows that this public key's private key made the seal
-  const known = async k => { const t = await trustOf(DHV.hex(k.pub)); return t ? (t.kind === "saved" ? "Saved on this phone." : "On digihan.org's sample list.") : "Not saved on this phone, and not on digihan.org's sample list."; };
+  const known = async k => { const t = await trustOf(DHV.hex(k.pub)); return t ? (t.kind === "saved" ? "Saved on this phone." : SAMPLE) : "Not saved on this phone."; };
   const knownText = await known(c.keys[0]); if (c !== current) return;
   keyRow("none", knownText, c.keys[0]);
   // v14: more than one different full key with this key id (the 8 bytes match, the keys do not)

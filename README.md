@@ -9,7 +9,7 @@ reason to know. There is no account and no company in the middle. The center of
 the seal is free artwork (a signature, lettering, a crest); only the ring follows the format.
 
 **Try it:** open [digihan.org/scan](https://digihan.org/scan) on a phone and point it at any seal on
-[digihan.org](https://digihan.org). It should say **Signature valid for this file**, and that the public key is on digihan.org's sample list. To make your own seal and stamp a
+[digihan.org](https://digihan.org). It should say **Signature valid for this file**, and **One of DigiHan's sample seals**. To make your own seal and stamp a
 document, open [digihan.org/seal](https://digihan.org/seal): it works in any browser, phone or computer.
 
 ## What a seal proves
@@ -47,8 +47,8 @@ Nostr stamp event, which any Nostr signer app can sign.
 
 1. Open the scanner and point it at the seal, or use the photo button.
 2. The scanner reads the ring and looks up the signer's public key: the registration inside a stamped file you
-   opened, public keys saved on the phone, the site's sample list, then Nostr relays (it sends only the 8-byte
-   public key id).
+   opened, public keys saved on the phone, then Nostr relays (it sends only the 8-byte public key id). The
+   sample seals' public keys come from the site's `registry.json` until those seals are remade.
 3. It needs the document, because the signature covers the document. For the sample seals the documents
    are published. For anything else, tap **Check against a document…** and pick the file. It is hashed on
    the phone and not uploaded. A stamped PDF or stamped picture works too: the scanner finds the original
@@ -65,8 +65,8 @@ Nostr stamp event, which any Nostr signer app can sign.
    ! (not known), – (none) or … (waiting):
    * the signature in the seal's ring, checked with the public key, against the SHA-256 hash of the document file
      (a match means the signature was made with that public key's private key, over that exact file);
-   * the public key (from the registration inside the stamped file, a Nostr relay, this phone or the sample list)
-     against the public keys saved on this phone and on digihan.org's sample list;
+   * the public key (from the registration inside the stamped file, a Nostr relay or this phone)
+     against the public keys saved on this phone;
    * the name in the public key's Nostr profile against the name file on that name's website;
    * the artwork registered for the public key against the center of the seal (by eye);
    * the Bitcoin block hash signed in the seal against that block at mempool.space and blockstream.info;
@@ -147,7 +147,7 @@ key signs a declaration file that registers the seal's public key and artwork to
 private key signs the notary's challenge. A notarized document is a certificate PDF stamped by the notary that
 carries the person's stamped PDF unchanged. The scanner reads the ring, checks it against the declaration, checks a
 notarized document at both levels, and opens the person's document. Who is a notary comes only from the public
-registry of notaries (not published yet) or, for the examples, digihan.org's sample list; `verify_pdf.py` takes
+registry of notaries (not published yet) or, for the examples, the site's `registry.json`; `verify_pdf.py` takes
 either with `--notaries`. From release 0.8.0 the scanner reads seal data, pictures and attached files only from a
 PDF's own objects, never from inside an attached file.
 
@@ -160,7 +160,7 @@ stamped PDF and makes the notary's certificate, which the notary then stamps on 
 From release 0.10.0 the provider who enrolls notaries signs the public registry of notaries on its own page
 (`web/sealer/notaries.html`) and publishes it to Nostr relays and as `notaries.json` on digihan.org; the scanner reads
 both and takes the newest list the provider's public key signed. Until that public key is set in the scanner, only the
-examples on digihan.org's sample list show as notaries.
+example notary of the sample seals shows as a notary.
 
 ## The seal image, for another program (release 0.12.0)
 

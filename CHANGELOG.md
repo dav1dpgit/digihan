@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.13.2 (2026-12-29): wording
+
+* The scan result's details say "round, 45 mm" or "square, 45 mm" for the frame. They said "round · jitsuin" for every
+  round seal; Jitsuin is the name of a registered seal only, one with a notary's ring.
+* Scanner v44: a public key is checked against the public keys saved on this phone; the result no longer speaks of a
+  sample list. DigiHan's own sample seals are named as that.
+* Stamping page v38: step 3 says that it can also start a time proof, for a file that has none, and what that shows.
+* The menu's "Open scanner" is now "Confirm Seal" on every page.
+
 ## v0.13.1 (2026-12-29): a clearer scan screen, and relays asked twice
 
 * Scanner v43, before a document is loaded: the headline says where the public key was found (this phone, a Nostr relay,

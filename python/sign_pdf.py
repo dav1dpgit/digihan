@@ -409,7 +409,7 @@ if __name__ == "__main__":
     f = dhsign.parse_payload(st["payload"])
     st["say"](); st["say"]("=== PHONE CHECK — the scanner (web/scanner, digihan.org/scan) should show ===")
     st["say"](f"  digest      {hashlib.sha256(st['payload']).hexdigest()[:8]}")
-    st["say"](f"  frame       round · jitsuin 45mm")
+    st["say"](f"  frame       round, 45 mm")
     st["say"](f"  version     1 (flags {f['flags']})")
     st["say"](f"  fingerprint {f['fp'].hex()}")
     if f["flags"] & dhsign.FLAG_ANCHOR:
