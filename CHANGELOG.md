@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.13.1 (2026-12-29): a clearer scan screen, and relays asked twice
+
+* Scanner v43, before a document is loaded: the headline says where the public key was found (this phone, a Nostr relay,
+  a file); whether that public key is saved on this phone or on digihan.org's sample list is said at once; each check
+  has its own box; shorter words. "Error correction" is shown only when it was used, with how many bytes it repaired.
+* A Nostr relay that refuses the connection, or closes it before answering, is asked a second time. When not every relay
+  answered, "None found" says how many did.
+* Stamping page v37: ticking "Publish a public record of this stamped file" before choosing the document now holds. The
+  page used to clear the tick when a document was chosen, without saying so. The box is cleared after each stamp instead.
+* The record that ties a seal's artwork to its public key is now called the seal's Nostr listing on the stamping page.
+  "Public record" means the record of one stamped file. The records themselves are unchanged.
+* Register a seal, the registry of notaries and the ring reader: release number only.
+
 ## v0.13.0 (2026-12-28): seals with a part of the ring missing
 
 * Scanner v42: a second reading (`digihan.js`, `decodeDamaged`), for a seal the first could not read. It reads a ring

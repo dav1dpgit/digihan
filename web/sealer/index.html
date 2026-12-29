@@ -239,7 +239,7 @@ html { scrollbar-gutter: stable; }
         <input type="text" id="offPub" autocomplete="off" spellcheck="false" autocapitalize="off"></label>
       <div class="row"><button id="offPrep">Prepare my seal</button></div>
       <div id="offSignBox" class="hide">
-        <p class="note">Sign this code with your private key, kept offline. The code is the SHA-256 hash (32 bytes) of your seal's public record, which ties your artwork to your public key. The record holds your public key, the time, your public key id (the first 8 bytes of your public key's SHA-256 hash) and your artwork's SHA-256 hash. The code is also the record's Nostr id.</p>
+        <p class="note">Sign this code with your private key, kept offline. The code is the SHA-256 hash (32 bytes) of your seal's Nostr listing, which ties your artwork to your public key. The listing holds your public key, the time, your public key id (the first 8 bytes of your public key's SHA-256 hash) and your artwork's SHA-256 hash. The code is also the listing's Nostr id.</p>
         <div class="code mono copy" id="offCode" title="tap to copy"></div>
         <p class="note">With the DigiHan Python tools: <span class="mono">python sign_hash.py CODE --key YOUR_KEY</span> (YOUR_KEY is your private key file; it asks for its password). Any BIP340 signer works if it signs the 32 bytes exactly as given. A tool that hashes the code again, or uses Bitcoin's older signed-message method, gives a signature this page will not accept. Sign only codes this page shows you: a signature over a code counts as a signature over whatever made it.</p>
         <div class="row"><button id="offQrBtn">Sign on another device…</button></div>
@@ -355,7 +355,7 @@ html { scrollbar-gutter: stable; }
   <label class="check"><input type="checkbox" id="optSite"><span>Add the website below the seal<small>https://digihan.org in small type under the seal, in the PDF and in the stamped picture, so whoever sees the seal knows where to check it.</small></span></label>
   <label class="check"><input type="checkbox" id="optAnchor" checked><span>Prove it was stamped no earlier than the latest Bitcoin block<small>The block's hash goes into the signature.</small></span></label>
   <label class="check"><input type="checkbox" id="optStamp" checked><span>Start the proof that it was stamped no later than a Bitcoin block<small>OpenTimestamps. It is finished in step 3, a few hours later.</small></span></label>
-  <label class="check"><input type="checkbox" id="optRecord"><span>Publish a public record of this stamped file on Nostr<small>Anyone can see that this public key's private key stamped a file with this hash, and when.</small></span></label>
+  <label class="check"><input type="checkbox" id="optRecord"><span>Publish a public record of this stamped file on Nostr<small>Anyone can see that this public key's private key stamped a file with this hash, and when. This box is cleared after each stamp.</small></span></label>
   <div class="sub-check">
     <label class="check"><input type="checkbox" id="optBlossom"><span>Also put a public copy of the stamped file on Blossom<small>Anyone can download it or connect all publicly-announced copies made with this public key. If you started the time proof, step 3 puts the finished file there too.</small></span></label>
     <label class="field hide" id="ownField">Your own Blossom server (optional)<input type="url" id="blossomOwn" placeholder="https://…" autocomplete="off" spellcheck="false" autocapitalize="off"><small>Tried first. The page also tries blossom.primal.net and blossom.band.</small></label>
@@ -444,7 +444,7 @@ html { scrollbar-gutter: stable; }
   </div>
 </section>
 
-<footer>stamping page v36 · release <span id="relCode">0.13.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>stamping page v37 · release <span id="relCode">0.13.1</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <input type="file" id="artImageIn" accept="image/*">
@@ -490,7 +490,7 @@ const SITE_URL = "https://digihan.org";     // v19: shown under the seal when "A
 // v17: the page and the code it loaded must come from one release. A phone keeps a copy of the code for
 // offline use, and an open tab keeps the code it opened with; an older copy is named here, plainly,
 // instead of failing later. dhseal.js before release 0.6.2 has no RELEASE.
-const RELEASE = "0.13.0";
+const RELEASE = "0.13.1";
 if (DHS.RELEASE !== RELEASE || typeof DHP === "undefined" || DHP.RELEASE !== RELEASE) {   // v21: publish.js too
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE !== RELEASE ? DHS.RELEASE || "an older release" : typeof DHP === "undefined" ? "publish.js missing" : "publish.js " + DHP.RELEASE) + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code (" + (DHS.RELEASE !== RELEASE ? (DHS.RELEASE ? "release " + DHS.RELEASE : "from before release 0.6.2") : typeof DHP === "undefined" ? "without publish.js" : "publish.js of release " + DHP.RELEASE) +
@@ -760,7 +760,7 @@ $("backToSeals").addEventListener("click", () => {
   hide($("keyMsg")); $("noKey").classList.add("hide"); if (key) $("haveKey").classList.remove("hide");
   showStep1();
 });
-// ---------------- v13: the seal's public record on Nostr ----------------
+// ---------------- v13: the seal's public record on Nostr (v37: the page calls it the seal's Nostr listing; "public record" is a stamp's) ----------------
 // The record is the registration this seal already has (a Nostr event, kind 30078, signed by its key when the
 // seal was made): the public key, the key id ("f" tag) and the artwork's SHA-256 hash. Nothing about any
 // document. A scanner holding only a scanned seal asks these relays for it by key id. It is sent when a seal
@@ -793,17 +793,17 @@ function nostrState(note) {
   if (!key) return;
   const el = $("nostrState"), btn = $("nostrSend"), n = key.nostr;
   if (!DHV.tag(key.reg, "f")) {                                       // made before records carried the key id
-    el.textContent = "This seal's public record has no public key id in it, so a scanner could not find it on Nostr.";
+    el.textContent = "This seal's Nostr listing has no public key id in it, so a scanner could not find it on Nostr.";
     btn.classList.add("hide"); return;
   }
   btn.classList.remove("hide");
   if (nostrSending.has(key.kf.pubkey)) {
-    el.textContent = "Sending your seal's public record to Nostr"; el.appendChild(DOTS()); btn.disabled = true; return;
+    el.textContent = "Sending your seal's Nostr listing"; el.appendChild(DOTS()); btn.disabled = true; return;
   }
   btn.disabled = false; btn.textContent = n ? "Send again" : "Send to Nostr";
-  el.textContent = (n ? "Your seal's public record was sent " + utc(n.at) + " and saved by " + n.saved.length + " of " + RELAYS.length
+  el.textContent = (n ? "Your seal's Nostr listing was sent " + utc(n.at) + " and saved by " + n.saved.length + " of " + RELAYS.length
       + " relays (" + n.saved.map(relayName).join(", ") + "). "
-    : "Your seal's public record has not been sent from this device. ") + NOSTR_WHAT + (note ? " " + note : "");
+    : "Your seal's Nostr listing has not been sent from this device. ") + NOSTR_WHAT + (note ? " " + note : "");
 }
 async function sendSeal(k) {
   if (!k) return;
@@ -999,7 +999,7 @@ async function rbTake(text) {
       const e = r.e, ch = DHV.tag(e, "center_hash");
       if (e.kind !== 30078 || !h64(ch) || DHV.tag(e, "d") !== "digihan-center:" + ch || DHV.tag(e, "f") !== fp || !Number.isInteger(e.created_at)) throw new Error("This request is damaged.");
       m = await DHV.eventId(e);
-      lines.push(["What", "your seal's public record: it ties an artwork to your public key"], ["Artwork SHA-256", ch], ["Made", utc(e.created_at)], ["Public key id", fp]);
+      lines.push(["What", "your seal's Nostr listing: it ties an artwork to your public key"], ["Artwork SHA-256", ch], ["Made", utc(e.created_at)], ["Public key id", fp]);
     }
   } catch (e) { return show($("rbMsg"), "bad", e.message); }
   rbReq = { m };
@@ -1078,7 +1078,7 @@ async function useSigner(link, session) {
     }
     if (await sealsFull()) throw new Error("This device already keeps " + MAX_SEALS + " seals, the most it keeps. Erase one first: pick it above, then “Erase from this device”.");
     signer = DHN.signerFor(link, session, url => authLink($("nsMsg"), url));
-    show($("nsMsg"), "", "Approve your seal's public record in your signer: it ties your artwork to your public key…");
+    show($("nsMsg"), "", "Approve your seal's Nostr listing in your signer: it ties your artwork to your public key…");
     const png = await makeArtPng(), draft = await DHS.draftRegistration(pub, png);
     const reg = await DHS.finishRegistration(draft, await signer.sign(draft.ev, link.pubkey));
     await addSeal({ format: "digihan-pubkey-v1", pubkey: link.pubkey, center_png: DHS.b64(png), registration: reg });
@@ -1278,7 +1278,7 @@ $("docIn").addEventListener("change", async ev => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
   // v8: the previous document is dropped at once, so a quick tap on Stamp can never sign it by mistake
   doc = null; $("docName").textContent = "Reading " + f.name + "…"; $("doSeal").disabled = true;
-  resetPublish(); hide($("gpsBox"));                       // v21: the public record and the public copy start off for each document
+  hide($("gpsBox"));                                       // v37: ticks for the public record and the public copy stay as they are here (they were cleared, unseen)
   let d;
   try { d = { name: f.name, type: f.type || "application/octet-stream", bytes: new Uint8Array(await f.arrayBuffer()) }; }
   catch (e) { $("docName").textContent = "Could not read " + f.name; $("doSeal").disabled = false; return; }
@@ -1735,6 +1735,7 @@ async function finishSeal(payload, stampEvent) {
     show($("sealMsg"), stampNote || overlayNote || pubNote || replWarn || pagesNote ? "warn" : "ok", "Stamped." + pagesNote + limitNote + stampNote + overlayNote + pubNote + replNote
       + (rekeyed ? " Your private key file was also re-encrypted with a stronger method: save it again in step 1." : ""));
     rekeyed = false;
+    resetPublish();                                          // v37: off again after each stamp, so the next one is not made public unasked
   } catch (e) { stopSteps(); show($("sealMsg"), "bad", e.message); }
   finally {
     if (p.sk) { p.sk.fill(0); p.sk = null; }                // v21: the key is wiped once the record is signed

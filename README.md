@@ -120,7 +120,7 @@ unless you tick the two publishing boxes in step 2.
    on a white disc or with a transparent background (the page reads it back first, and falls back to a
    frosted or white disc where the picture behind the seal is too busy). It carries the original inside it.
    Ticking "Add the website below the seal" puts https://digihan.org under the seal.
-   **Optional, off for each document:** "Publish a public record of this stamped file on Nostr" (this public
+   **Optional, off again after each stamp:** "Publish a public record of this stamped file on Nostr" (this public
    key's private key stamped a file with this hash, and when), and under it "Also put a public copy of the
    stamped file on Blossom" (the stamped PDF and stamped picture, uploaded to blossom.primal.net, blossom.band and your own
    server if you give one; the record names where they went). A stamped file carries the original, so a

@@ -119,12 +119,14 @@ input[type=file] { display:none; }
 .grid .v { font-family:ui-monospace, Menlo, monospace; word-break:break-all; }
 .sheet .scan-btn { margin-top:14px; background:rgba(255,255,255,.14); }
 /* v30: the result, one row per check; v31: each check names what is checked against what, above its result */
-.checks { display:grid; grid-template-columns:16px 1fr; gap:12px 8px; font-size:13.5px; line-height:1.4; margin:4px 0 16px; align-items:start; }
-.checks .row { display:contents; }
+/* v43: each check in its own box, like the next step's */
+.checks { display:flex; flex-direction:column; gap:9px; font-size:13.5px; line-height:1.4; margin:4px 0 16px; }
+.checks .row { display:flex; gap:9px; align-items:flex-start; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.16); border-radius:12px; padding:11px 13px; }
 .checks .k { color:var(--dim); font-size:12px; margin-bottom:1px; }
-.checks .m { font-weight:700; text-align:center; padding-top:15px; }
+.checks .m { flex:none; width:14px; font-weight:700; text-align:center; }
+.checks .m:empty { display:none; }
 .checks .m.ok { color:var(--ok); } .checks .m.bad { color:#ff6b6b; } .checks .m.warn { color:#e6b450; } .checks .m.none, .checks .m.wait { color:var(--dim); }
-.checks .v { color:var(--fg); word-break:break-word; min-width:0; }
+.checks .v { flex:1; color:var(--fg); word-break:break-word; min-width:0; }
 .checks .key { font:12px/1.4 ui-monospace, Menlo, monospace; color:var(--dim); word-break:break-all; margin-top:3px; }
 .checks .art { display:flex; align-items:center; gap:10px; }
 .checks .art img { width:56px; height:56px; border-radius:50%; background:#f3f4f1; object-fit:contain; flex:none; }
@@ -139,7 +141,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v42 · release <span id="relCode">0.13.0</span> · format v0.5</div>
+    <div class="v">scanner v43 · release <span id="relCode">0.13.1</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -195,7 +197,7 @@ input[type=file] { display:none; }
       <div class="k">frame</div><div class="v" id="r_geom"></div>
       <div class="k">version</div><div class="v" id="r_ver"></div>
       <div class="k">signature</div><div class="v" id="r_sig"></div>
-      <div class="k">RS repair</div><div class="v" id="r_corr"></div>
+      <div class="k" id="k_corr">error correction</div><div class="v" id="r_corr"></div>
       <div class="k">frames</div><div class="v" id="r_frames"></div>
       <div class="k">read from</div><div class="v" id="r_src"></div>
     </div>
@@ -238,7 +240,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.13.0";
+const RELEASE = "0.13.1";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -266,11 +268,12 @@ async function showResult(r, inside, src) {
   $("r_geom").textContent = r.geom ? (r.geom.square && !r.ring ? "square · kakuin " : "round · jitsuin ") + r.geom.d + "mm" + (r.ring ? ", inside a notary's ring (" + REG_GEOM.d + " mm)" : "") : "—";
   $("r_ver").textContent = parsed.ver + (parsed.ver === 2 ? " · a Nostr stamp event" : "") + " (flags " + parsed.flags + ")";
   $("r_fp").textContent = parsed.fp.replace(/(.{4})(?=.)/g, "$1 ");
-  $("r_ts").textContent = (parsed.flags & 1) ? "Not checked yet."
+  $("r_ts").textContent = (parsed.flags & 1) ? ""
     : "Not tied to a Bitcoin block. The time, " + new Date(parsed.ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC, is stated by the signer.";
   $("r_sig").textContent = parsed.sig.slice(0, 24) + "…" + parsed.sig.slice(-8);
-  $("r_corr").textContent = r.corrected === null ? "—" : r.corrected + " byte(s)"
-    + (r.missing ? "; part of the ring is missing, " + r.missing + " more byte(s), restored by the error correction" : "");   // v42
+  const mended = (r.corrected || 0) + (r.missing || 0);             // v43: a line only when the error correction was used
+  $("r_corr").textContent = mended ? "used: " + mended + " of the ring's 123 bytes repaired" + (r.missing ? " (" + r.missing + " of them missing)" : "") : "";
+  for (const id of ["k_corr", "r_corr"]) $(id).classList.toggle("hide", !mended);
   $("r_frames").textContent = frames;
   $("r_src").textContent = src ? src.from : (frames > 1 ? "the camera" : "a photo");
   say("");
@@ -278,8 +281,8 @@ async function showResult(r, inside, src) {
   if (navigator.vibrate) navigator.vibrate(60);
   current = { payload: p, fp: parsed.fp, keys: null, extraKeys: [], docs: [], picks: [], proofs: [], pngs: [], notices: [], digest: DHV.hex(new Uint8Array(dg)),
               tsText: $("r_ts").textContent, anchorN: (parsed.flags & 1) ? parsed.ts : null, ring: r.ring || (src && src.ring) || null, decl: null };
-  $("r_signer").textContent = "Not found yet."; $("r_doc").textContent = "No document file loaded yet."; $("r_artbox").classList.add("hide");
-  $("r_proof").textContent = "Not checked yet."; clearChecks(current);
+  $("r_signer").textContent = "Not found yet."; $("r_doc").textContent = ""; $("r_artbox").classList.add("hide");
+  $("r_proof").textContent = ""; clearChecks(current);
   if (inside) await useInside(current, inside.list, inside.from, null, inside.container);   // v17: a stamped picture carries its files
   if (src && src.docs) current.docs.push(...src.docs);              // v28: a file looked up by its hash (its public record)
   if (src && src.record) { current.record = src.record; current.recordTried = true; showCopyLink(current, src.record); }
@@ -452,6 +455,7 @@ async function registry() {
   return registryCache;
 }
 // v28: any filter (a key id alone means the key's registration: kind 30078 with that "f" tag)
+// v43: a relay that refuses the connection, or closes it before it has answered, is tried a second time
 function queryRelays(fp, ms) {
   const filter = typeof fp === "string" ? { kinds: [30078], "#f": [fp], limit: 20 } : fp;
   return new Promise(resolve => {
@@ -459,22 +463,26 @@ function queryRelays(fp, ms) {
     const finish = () => { if (over) return; over = true; socks.forEach(w => { try { w.close(); } catch (e) {} }); resolve(Object.assign([...found.values()], { answered })); };
     const one = () => { if (--left <= 0) finish(); };
     setTimeout(finish, ms || 4000);
-    for (const url of RELAYS) {
-      let ws, ended = false; const end = () => { if (!ended) { ended = true; one(); } };
-      try { ws = new WebSocket(url); } catch (e) { end(); continue; }
+    const ask = (url, tries) => {
+      let ws, ended = false;
+      const end = ok => { if (ended || over) return; ended = true; if (ok || tries < 2) one(); else setTimeout(() => { if (!over) ask(url, tries - 1); }, 400); };
+      try { ws = new WebSocket(url); } catch (e) { return end(false); }
       socks.push(ws);
       const sub = "dh" + Math.random().toString(36).slice(2, 9);
       ws.onopen = () => ws.send(JSON.stringify(["REQ", sub, filter]));
       ws.onmessage = m => {
         try { const d = JSON.parse(m.data);
           if (d[0] === "EVENT" && d[1] === sub && d[2]) found.set(d[2].id, { ev: d[2], relay: url });
-          else if (d[0] === "EOSE" && d[1] === sub) { answered++; try { ws.close(); } catch (e) {} end(); }
+          else if (d[0] === "EOSE" && d[1] === sub && !ended) { answered++; end(true); try { ws.close(); } catch (e) {} }
         } catch (e) {}
       };
-      ws.onerror = end; ws.onclose = end;
-    }
+      ws.onerror = ws.onclose = () => end(false);
+    };
+    for (const url of RELAYS) ask(url, 2);
   });
 }
+// v43: "None found" says so when not every relay answered: one that did not may hold it
+const noneFound = n => n >= RELAYS.length ? "None found" : "None found on the " + n + " of " + RELAYS.length + " relays that answered";
 // Every key that could have made this seal, with its registrations and any known documents.
 async function findKeys(fp, extra) {
   const out = [...(extra || [])];                  // v11: a key carried inside a picked PDF comes first
@@ -554,11 +562,14 @@ function clearChecks(c) {
   $("k_name").textContent = "Name in the public key's Nostr profile against the name file on that name's website";
   $("k_art").textContent = "Artwork registered for the public key against the center of the seal";
   const n = c && c.anchorN !== null && c.anchorN !== undefined ? c.anchorN : null;
-  $("k_ts").textContent = n !== null ? "Bitcoin block hash signed in the seal against block " + num(n) + " at " + EXPL : "Time in the seal's ring";
+  $("k_ts").textContent = n !== null ? "Bitcoin block hash signed in the seal against block " + num(n) + " at " + EXPL : "Timestamp in the seal's ring";
   $("k_proof").textContent = "OpenTimestamps proof against the Bitcoin block at " + EXPL;
   if (c && c.tsText) $("r_ts").textContent = c.tsText;
 }
 // where a public key came from, in words: "the registration inside IMG_8075.jpeg", "the Nostr relay relay.primal.net"
+// v43: before a document is here, the headline says where the public key was found
+const foundText = k => k.source === "saved on this phone" ? "public key is saved on this phone" : k.source === "digihan.org sample list" ? "public key found on digihan.org's sample list"
+  : /^Nostr \(/.test(k.source) ? "public key found on Nostr (" + k.source.slice(7, -1) + ")" : "public key found in " + k.source;
 const fromText = k => k.source === "saved on this phone" ? "this phone" : k.source === "digihan.org sample list" ? "digihan.org's sample list"
   : /^Nostr \(/.test(k.source) ? "the Nostr relay " + k.source.slice(7, -1) : k.source;
 function keyRow(st, text, k) {
@@ -583,7 +594,7 @@ async function showValid(c, k, r, docText, distinct, d) {
   // the name is asked for alongside; the result does not wait for it (relays or the domain may be slow)
   const asked = trust && trust.kind === "sample" ? Promise.resolve(null) : signerName(pubHex).catch(() => null);
   const relayNotices = queryRelays({ kinds: [30078], "#f": [c.fp], "#t": ["digihan-cancel", "digihan-replaces"], limit: 50 }, 4000).catch(() => []);
-  if (c.record || c.recordAnswered) pubRow(c, d.sha);                            // v41; asked again if no relay answered before
+  if (c.record || c.recordAnswered >= RELAYS.length) pubRow(c, d.sha);           // v41; asked again if a relay did not answer before (v43)
   else {
     $("ck_pub").classList.remove("hide"); row("m_pub", "r_pub", "wait", "Asking the Nostr relays.");
     findRecord(c).catch(() => { c.recordTried = true; }).then(() => { if (c === current && c.shown === run) pubRow(c, d.sha); });
@@ -700,7 +711,7 @@ async function laterCheck(c, k, d, tw, relayNotices) {
     lines.push("Replaced: on " + utc(r.at) + " this seal's owner said a later document replaces this one (SHA-256 " + r.document.slice(0, 16) + "…)" + (r.reason ? ": " + r.reason : "") + ".");
     if (!out) out = { kind: "warn", headline: "Signature valid · REPLACED by a later stamp", why: "This seal's owner says a later document replaces this one: ask the signer for the document with SHA-256 " + r.document + "." };
   }
-  if (!lines.length) row("m_later", "r_later", "none", got.answered ? "None found." : "None found" + (c.notices.length || reg ? " in what was checked" : "")
+  if (!lines.length) row("m_later", "r_later", "none", got.answered ? noneFound(got.answered) + "." : "None found" + (c.notices.length || reg ? " in what was checked" : "")
     + ". No relay answered, so a cancellation published there could not be looked for.");
   else row("m_later", "r_later", st === "ok" ? "ok" : st, lines.join(" "));
   return out;
@@ -1062,7 +1073,11 @@ async function runCheck() {
     }
     return;
   }
-  keyRow("", "Not checked yet.", c.keys[0]);
+  // v43: whether this public key is known here is said at once. No check mark yet: a ring can be copied or made up, and
+  // only the signature, checked over the document, shows that this public key's private key made the seal
+  const known = async k => { const t = await trustOf(DHV.hex(k.pub)); return t ? (t.kind === "saved" ? "Saved on this phone." : "On digihan.org's sample list.") : "Not saved on this phone, and not on digihan.org's sample list."; };
+  const knownText = await known(c.keys[0]); if (c !== current) return;
+  keyRow("none", knownText, c.keys[0]);
   // v14: more than one different full key with this key id (the 8 bytes match, the keys do not)
   const distinct = [...new Map(c.keys.map(k => [DHV.hex(k.pub), k])).values()];
   // v23: files loaded with "Check against a document…" are checked one by one, and the result names each.
@@ -1097,20 +1112,20 @@ async function runCheck() {
       const r = await DHV.checkSeal(c.payload, k.pub, c.record.x, k.regs, blockHashAt);
       if (c !== current) return;
       if (!r.ok) { why = why || r.reason; continue; }
-      keyRow("", "Not checked yet.", k);
+      keyRow("none", await known(k), k);
       row("m_doc", "r_doc", "none", "Not checked: no document file here. The signature in the seal does match the SHA-256 hash in the public record, " + hash16(c.record.x) + ".");
       verdict("next", "Seal read · public record found", "The signer posted a public record of this stamp, stating " + utc(c.record.ev.created_at) + ". It gives the signed file's SHA-256 hash, "
         + "and the seal's signature matches that hash. Which file it is, is not known yet" + (c.record.copies.length ? "; its public copy could not be downloaded just now." : "."));
-      nextStep("Load the file to check that it is the one that was stamped. It is checked on this phone; your file is not uploaded.", "Load the document…");
+      nextStep("Load the file to check that it is the one that was stamped. It is checked on this phone; no file uploaded.", "Load the document…");
       return;
     }
     // v41: a record, but the seal's signature could not be checked over the hash it names
     row("m_pub", "r_pub", "warn", "Found, stating " + utc(c.record.ev.created_at) + ", but its SHA-256 hash, " + hash16(c.record.x) + ", could not be matched to the seal's signature: " + why);
   }
   if (!docs.length) {
-    verdict("next", "Seal read · signer's public key found", "The signature covers the document, so the document is needed to check it."
+    verdict("next", "Seal read · " + foundText(c.keys[0]), "The signature covers a document."
       + (c.ring ? " The notary's ring around the seal is checked with it." : ""));
-    nextStep("Load the original file, or the stamped PDF or picture that carries it. It is checked on this phone; your file is not uploaded.",
+    nextStep("Load the original file, or the stamped PDF or picture that carries it. It is checked on this phone; no file uploaded.",
       "Load the document…");
     return;
   }
@@ -1420,7 +1435,7 @@ async function useCopy(c, b, srv, cp) {
   a.textContent = "Open the public copy (" + host(srv) + ")"; a.classList.remove("hide");
   return true;
 }
-// v41: findRecord only looks: c.record (or null), and c.recordAnswered: whether any relay answered. fromRecord also
+// v41: findRecord only looks: c.record (or null), and c.recordAnswered: how many relays answered. fromRecord also
 // fetches the public copy, if the record names one.
 async function findRecord(c) {
   const want = await DHV.recordD(c.payload), ph = DHV.hex(c.payload);
@@ -1434,10 +1449,10 @@ async function findRecord(c) {
   // by the key first; by the record's own name only when the key is unknown, or its answer may have been cut short
   const authors = (c.keys || []).map(k => DHV.hex(k.pub)), LIMIT = 500;
   let rec = null, full = !authors.length;
-  let answered = 0;
-  if (authors.length) { const evs = await queryRelays({ kinds: [30078], authors, limit: LIMIT }); answered += evs.answered || 0; rec = await pick(evs); full = evs.length >= LIMIT; }
-  if (!rec && full && c === current) { const evs = await queryRelays({ kinds: [30078], "#d": [want], limit: 10 }); answered += evs.answered || 0; rec = await pick(evs); }
-  c.recordTried = true; c.recordAnswered = answered > 0;
+  let answered = 0;                                  // of the last question asked
+  if (authors.length) { const evs = await queryRelays({ kinds: [30078], authors, limit: LIMIT }); answered = evs.answered || 0; rec = await pick(evs); full = evs.length >= LIMIT; }
+  if (!rec && full && c === current) { const evs = await queryRelays({ kinds: [30078], "#d": [want], limit: 10 }); answered = evs.answered || 0; rec = await pick(evs); }
+  c.recordTried = true; c.recordAnswered = answered;
   if (rec) c.record = rec;
   return rec;
 }
@@ -1448,7 +1463,7 @@ const hash16 = b => DHV.hex(b).slice(0, 16) + "…";
 function pubRow(c, docSha) {
   if (!c.record && !c.recordTried) return;
   $("ck_pub").classList.remove("hide");
-  if (!c.record) return row("m_pub", "r_pub", "none", c.recordAnswered ? "None found. A public record is the signer's choice." : "Could not be looked for: no relay answered.");
+  if (!c.record) return row("m_pub", "r_pub", "none", c.recordAnswered ? noneFound(c.recordAnswered) + ". Public records are optional." : "Could not be looked for: no relay answered.");
   const same = docSha ? DHV.hex(docSha) === DHV.hex(c.record.x) : null, head = "Found. Posted " + utc(c.record.ev.created_at) + " (the time the record states). ";
   if (same === null) return row("m_pub", "r_pub", "ok", head + "It gives the signed file's SHA-256 hash, " + hash16(c.record.x) + ", not the file or its name, so which file was signed is not known yet.");
   row("m_pub", "r_pub", same ? "ok" : "warn", head + (same ? "It names this file, by its SHA-256 hash." : "It names a different SHA-256 hash, " + hash16(c.record.x) + ", than this file's."));
@@ -1474,11 +1489,13 @@ $("lookupBtn").addEventListener("click", async () => {
   $("lookupBtn").classList.add("hide"); say("asking Nostr relays for a public record of " + lf.name + "…");
   const sha = await DHV.sha256(lf.bytes), h = DHV.hex(sha);
   let rec = null;
-  for (const { ev, relay } of await queryRelays({ kinds: [30078], "#x": [h], limit: 50 })) {
+  const evs = await queryRelays({ kinds: [30078], "#x": [h], limit: 50 });
+  for (const { ev, relay } of evs) {
     const r = await DHV.readRecord(ev); if (r && DHV.hex(r.x) === h) { rec = { ...r, relay }; break; }
   }
   if (lookupFile !== lf) return;
-  if (!rec) { say("no public record of " + lf.name + " was found on " + RELAYS.map(host).join(", ")); return; }
+  if (!rec) { say(!evs.answered ? "could not look for a public record of " + lf.name + ": no relay answered"
+    : "no public record of " + lf.name + " was found on " + (evs.answered >= RELAYS.length ? RELAYS.map(host).join(", ") : "the " + evs.answered + " of " + RELAYS.length + " relays that answered")); return; }
   frames = 1;
   showResult({ data: rec.payload, geom: null, corrected: null }, null,
     { from: "the public record of " + lf.name + " on Nostr (" + host(rec.relay) + ")", docs: [{ name: lf.name, sha }], record: rec });
