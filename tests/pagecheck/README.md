@@ -12,5 +12,8 @@ private keys behind them are throwaway or published test keys: nothing here is a
 | `invoice_cover_edited.pdf` | `invoice_cover.pdf` with "$900" drawn over the amount on page 2 |
 | `picture.jpg`, `picture.png` | An 800 x 600 receipt picture (release 0.7.12) |
 | `picture_cover.pdf`, `picture_png_cover.pdf` | Those pictures stamped by the stamping page (release 0.7.12), with the same test private key file: the picture on page 2 |
+| `limited.pdf`, `limited_web.pdf` | A three-page document that opens without a password but limits printing and copying (release 0.12.0): AES-256 with object streams, and AES-128 saved for fast web view |
+| `limited_cover.pdf`, `limited_web_cover.pdf` | Those, stamped by the stamping page (release 0.12.0, a throwaway key pair): their pages follow the cover page |
+| `needs_password.pdf`, `needs_password_cover.pdf` | The same document with a password needed to open it, and stamped: the cover page only |
 
 `make_fixtures.py` makes the first three. The cover-page files come from the stamping page itself, in a browser.

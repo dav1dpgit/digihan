@@ -127,7 +127,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v40 · release <span id="relCode">0.11.0</span> · format v0.5</div>
+    <div class="v">scanner v41 · release <span id="relCode">0.12.0</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -165,6 +165,7 @@ input[type=file] { display:none; }
         <a class="scan-btn primary hide" id="openNotarized" target="_blank" rel="noopener">Open the notarized document</a></div></div>
       <div class="row hide" id="ck_notary"><div class="m" id="m_notary"></div><div class="v"><div class="k" id="k_notary"></div><div id="r_notary"></div></div></div>
       <div class="row hide" id="ck_later"><div class="m" id="m_later"></div><div class="v"><div class="k" id="k_later"></div><div id="r_later"></div></div></div>
+      <div class="row hide" id="ck_pub"><div class="m" id="m_pub"></div><div class="v"><div class="k" id="k_pub">Public record of this stamp on the Nostr relays, by this seal's public key</div><div id="r_pub"></div></div></div>
       <div class="row hide" id="ck_files"><div class="m" id="m_files"></div><div class="v"><div class="k" id="k_files"></div><div id="r_files"></div></div></div>
       <div class="row"><div class="m" id="m_key"></div><div class="v"><div class="k" id="k_key"></div>
         <div id="r_signer"></div><div class="key hide" id="r_npub"></div>
@@ -205,6 +206,7 @@ input[type=file] { display:none; }
 <script src="digihan.js"></script>
 <script src="verify.js"></script>
 <script src="ots.js"></script>
+<script src="pdfopen.js"></script>
 <script src="pagecheck.js"></script>
 <script src="notary.js"></script>
 <script>if ("serviceWorker" in navigator && window.isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
@@ -224,7 +226,7 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.11.0";
+const RELEASE = "0.12.0";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
 
@@ -531,8 +533,8 @@ const KEYS_HERE = " against the public keys saved on this phone and on digihan.o
 function mark(id, st) { const m = $(id); m.textContent = MARK[st] || ""; m.className = "m" + (st ? " " + st : ""); }
 function row(markId, textId, st, text) { mark(markId, st); $(textId).textContent = text; }
 function clearChecks(c) {
-  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages", "m_files", "m_reg", "m_nz", "m_notary", "m_later"]) mark(id, "");
-  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "ck_files", "ck_reg", "ck_nz", "ck_notary", "ck_later", "openSigned", "openNotarized"]) $(id).classList.add("hide");
+  for (const id of ["m_doc", "m_key", "m_name", "m_ts", "m_proof", "m_pages", "m_files", "m_reg", "m_nz", "m_notary", "m_later", "m_pub"]) mark(id, "");
+  for (const id of ["r_npub", "saveGo", "forgetSaved", "ck_name", "ck_pages", "ck_files", "ck_reg", "ck_nz", "ck_notary", "ck_later", "ck_pub", "openSigned", "openNotarized"]) $(id).classList.add("hide");
   $("k_doc").textContent = "Signature in the seal's ring, checked with the public key, against the SHA-256 hash of the document file";
   $("k_key").textContent = "Public key" + KEYS_HERE;
   $("k_name").textContent = "Name in the public key's Nostr profile against the name file on that name's website";
@@ -567,6 +569,11 @@ async function showValid(c, k, r, docText, distinct, d) {
   // the name is asked for alongside; the result does not wait for it (relays or the domain may be slow)
   const asked = trust && trust.kind === "sample" ? Promise.resolve(null) : signerName(pubHex).catch(() => null);
   const relayNotices = queryRelays({ kinds: [30078], "#f": [c.fp], "#t": ["digihan-cancel", "digihan-replaces"], limit: 50 }, 4000).catch(() => []);
+  if (c.record || c.recordAnswered) pubRow(c, d.sha);                            // v41; asked again if no relay answered before
+  else {
+    $("ck_pub").classList.remove("hide"); row("m_pub", "r_pub", "wait", "Asking the Nostr relays.");
+    findRecord(c).catch(() => { c.recordTried = true; }).then(() => { if (c === current && c.shown === run) pubRow(c, d.sha); });
+  }
   const tw = await timeWindow(c, anchored);
   const pg = await pages, nt = await notarial;
   const lv = await laterCheck(c, k, d, tw, relayNotices).catch(() => null);      // v40: cancelled, or replaced
@@ -1024,8 +1031,11 @@ async function runCheck() {
     c.recordTried = true;
     if (await fromRecord(c)) { if (c === current) { c.keys = null; runCheck(); } return; }
     if (c !== current) return;
+    // v41: a record found names the signer's public key itself (its event is signed with it, and its id is the seal's)
+    if (c.record) { c.extraKeys.push({ pub: c.record.pub, regs: [], docs: [], source: "Nostr (" + host(c.record.relay) + ")" }); c.keys = null; return runCheck(); }
   }
   if (!c.keys.length) {
+    pubRow(c);                                        // v41
     if (c.docs.length || c.picks.length) {   // v21: a file was loaded, but it does not carry the signer's key (an original, for example)
       row("m_doc", "r_doc", "none", "Not checked yet: the public key for this seal was not found. Document file: " + (c.picks.length ? c.picks.map(x => x.name) : c.docs.map(d => d.name)).join(", ") + ".");   // v22: show at once that the file was loaded
       verdict("next", "Seal read · file loaded", "The file is loaded, but the signer's public key is not on this phone, so the signature cannot be checked yet.");
@@ -1055,6 +1065,7 @@ async function runCheck() {
     if (last.ok) return showValid(c, last.k, last.r, "Match: the signature was made with this public key's private key, over this exact file. Document file: " + fileOf(n - 1) + "." + also, distinct, last.d);
     $("r_proof").textContent = "Not checked: the signature does not match."; $("r_artbox").classList.add("hide");
     row("m_doc", "r_doc", "bad", "No match. Document file: " + c.picks[n - 1].name + ". " + why(last.reason) + also);
+    pubRow(c);                                        // v41
     verdict("bad", "Signature does NOT match", "");
     return;
   }
@@ -1065,18 +1076,22 @@ async function runCheck() {
     if (await fromRecord(c)) { if (c === current) runCheck(); return; }
     if (c !== current) return;
   }
+  if (!docs.length) pubRow(c);                          // v41: found and when, none, or not looked for
   if (!docs.length && c.record) {                       // a record, but no copy could be had: its hash is checked
+    let why = "";
     for (const k of c.keys) {
       const r = await DHV.checkSeal(c.payload, k.pub, c.record.x, k.regs, blockHashAt);
       if (c !== current) return;
-      if (!r.ok) continue;
+      if (!r.ok) { why = why || r.reason; continue; }
       keyRow("", "Not checked yet.", k);
-      row("m_doc", "r_doc", "none", "Not checked: no document file here. The public record names a file with SHA-256 " + DHV.hex(c.record.x).slice(0, 16) + "….");
-      verdict("next", "Seal read · public record found", "This public key's private key signed a file with SHA-256 " + DHV.hex(c.record.x).slice(0, 16) + "… and published a record of it"
-        + (c.record.copies.length ? "; its public copy could not be downloaded just now." : ".") + " That does not show which file you hold.");
+      row("m_doc", "r_doc", "none", "Not checked: no document file here. The signature in the seal does match the SHA-256 hash in the public record, " + hash16(c.record.x) + ".");
+      verdict("next", "Seal read · public record found", "The signer posted a public record of this stamp, stating " + utc(c.record.ev.created_at) + ". It gives the signed file's SHA-256 hash, "
+        + "and the seal's signature matches that hash. Which file it is, is not known yet" + (c.record.copies.length ? "; its public copy could not be downloaded just now." : "."));
       nextStep("Load the file to check that it is the one that was stamped. It is checked on this phone; your file is not uploaded.", "Load the document…");
       return;
     }
+    // v41: a record, but the seal's signature could not be checked over the hash it names
+    row("m_pub", "r_pub", "warn", "Found, stating " + utc(c.record.ev.created_at) + ", but its SHA-256 hash, " + hash16(c.record.x) + ", could not be matched to the seal's signature: " + why);
   }
   if (!docs.length) {
     verdict("next", "Seal read · signer's public key found", "The signature covers the document, so the document is needed to check it."
@@ -1389,8 +1404,9 @@ async function useCopy(c, b, srv, cp) {
   a.textContent = "Open the public copy (" + host(srv) + ")"; a.classList.remove("hide");
   return true;
 }
-async function fromRecord(c) {
-  verdict("work", "Seal read · looking for a public record", "Asking Nostr relays whether this stamp was made public.");
+// v41: findRecord only looks: c.record (or null), and c.recordAnswered: whether any relay answered. fromRecord also
+// fetches the public copy, if the record names one.
+async function findRecord(c) {
   const want = await DHV.recordD(c.payload), ph = DHV.hex(c.payload);
   const pick = async evs => {
     for (const { ev, relay } of evs) {
@@ -1402,10 +1418,29 @@ async function fromRecord(c) {
   // by the key first; by the record's own name only when the key is unknown, or its answer may have been cut short
   const authors = (c.keys || []).map(k => DHV.hex(k.pub)), LIMIT = 500;
   let rec = null, full = !authors.length;
-  if (authors.length) { const evs = await queryRelays({ kinds: [30078], authors, limit: LIMIT }); rec = await pick(evs); full = evs.length >= LIMIT; }
-  if (!rec && full && c === current) rec = await pick(await queryRelays({ kinds: [30078], "#d": [want], limit: 10 }));
+  let answered = 0;
+  if (authors.length) { const evs = await queryRelays({ kinds: [30078], authors, limit: LIMIT }); answered += evs.answered || 0; rec = await pick(evs); full = evs.length >= LIMIT; }
+  if (!rec && full && c === current) { const evs = await queryRelays({ kinds: [30078], "#d": [want], limit: 10 }); answered += evs.answered || 0; rec = await pick(evs); }
+  c.recordTried = true; c.recordAnswered = answered > 0;
+  if (rec) c.record = rec;
+  return rec;
+}
+// v41: the public record, on a line of its own, whether or not a document is here. A record is the signer's own
+// statement, signed with the seal's private key: this stamp exists, and the file it covers has this SHA-256 hash. The
+// time is the one the record states; relays do not prove it. It never holds the file or its name.
+const hash16 = b => DHV.hex(b).slice(0, 16) + "…";
+function pubRow(c, docSha) {
+  if (!c.record && !c.recordTried) return;
+  $("ck_pub").classList.remove("hide");
+  if (!c.record) return row("m_pub", "r_pub", "none", c.recordAnswered ? "None found. A public record is the signer's choice." : "Could not be looked for: no relay answered.");
+  const same = docSha ? DHV.hex(docSha) === DHV.hex(c.record.x) : null, head = "Found. Posted " + utc(c.record.ev.created_at) + " (the time the record states). ";
+  if (same === null) return row("m_pub", "r_pub", "ok", head + "It gives the signed file's SHA-256 hash, " + hash16(c.record.x) + ", not the file or its name, so which file was signed is not known yet.");
+  row("m_pub", "r_pub", same ? "ok" : "warn", head + (same ? "It names this file, by its SHA-256 hash." : "It names a different SHA-256 hash, " + hash16(c.record.x) + ", than this file's."));
+}
+async function fromRecord(c) {
+  verdict("work", "Seal read · looking for a public record", "Asking Nostr relays whether this stamp was made public.");
+  const rec = await findRecord(c);
   if (c !== current || !rec) return false;
-  c.record = rec;
   for (const cp of rec.copies) for (const srv of cp.servers) {
     verdict("work", "Seal read · public record found", "Downloading the public copy from " + host(srv) + ".");
     const b = await fetchBlob(srv, cp.sha);

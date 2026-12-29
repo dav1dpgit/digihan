@@ -135,5 +135,29 @@ const draw900 = async (d, p) => { const font = await d.embedFont(L.StandardFonts
   assert.ok(listed.some(f => f.name === "picture.jpg" && Buffer.from(f.bytes).equals(jpg))); n++;
   await pic(decoy, jpg, "match", "a file attached does not change the pages shown");
 
+  // release 0.12.0: a signed PDF that opens without a password but limits printing or copying (pdfopen.js): with object
+  // streams; saved for fast web view, where pdf-lib does not notice the encryption; and one that needs a password
+  const O = require("./pdfopen.js");
+  for (const f of ["limited", "limited_web"]) {
+    const signed = F(f + ".pdf"), stamped = F(f + "_cover.pdf"), o = await O.open(new Uint8Array(signed), L);
+    assert.deepStrictEqual([o.state, o.limited, o.doc.getPageCount()], ["open", true, 3]); n++;
+    assert.strictEqual((await C.check(stamped, signed, L, null)).status, "match", f); n++;
+    const edited = await changed(stamped, async (d, p) => draw900(d, p[2]));
+    assert.strictEqual((await C.check(edited, signed, L, null)).status, "differ", f + ", a page changed"); n++;
+  }
+  const locked = new Uint8Array(F("needs_password.pdf")), lo = await O.open(locked, L);
+  assert.deepStrictEqual([lo.state, lo.doc], ["password", null]); n++;
+  const lr = await C.check(F("needs_password_cover.pdf"), locked, L, null);
+  assert.ok(lr.status === "none" && /needs a password to open\./.test(lr.text), lr.text); n++;
+  const added = await C.check(await changed(F("needs_password_cover.pdf"), async d => { d.addPage([612, 792]); }), locked, L, null);
+  assert.ok(added.status === "none" && /cannot be checked against it/.test(added.text), added.text); n++;
+  const plain = await O.open(new Uint8Array(F("invoice.pdf")), L);
+  assert.deepStrictEqual([plain.state, plain.limited], ["open", false]); n++;
+  const early = new Uint8Array(Buffer.concat([Buffer.from("\r\n"), F("invoice.pdf")]));                    // a few bytes before the header
+  assert.ok(O.isPdf(early) && (await O.open(early, L)).state === "open"); n++;
+  assert.strictEqual((await O.open(new Uint8Array(Buffer.from("not a PDF")), L)).state, "not-pdf"); n++;
+  const wrap = await L.PDFDocument.create(); wrap.addPage([200, 200]); await wrap.attach(F("limited_web.pdf"), "inner.pdf");   // the mark is an attached file's
+  const wo = await O.open(await wrap.save({ useObjectStreams: false }), L); assert.deepStrictEqual([wo.state, wo.limited], ["open", false]); n++;
+
   console.log(`page check: ${n} checks passed`);
 })().catch(e => { console.error("FAILED:", e.message); process.exit(1); });

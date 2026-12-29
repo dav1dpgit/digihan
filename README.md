@@ -162,6 +162,16 @@ From release 0.10.0 the provider who enrolls notaries signs the public registry 
 both and takes the newest list the provider's public key signed. Until that public key is set in the scanner, only the
 examples on digihan.org's sample list show as notaries.
 
+## The seal image, for another program (release 0.12.0)
+
+After stamping, "Save the seal image…" saves the seal alone as a PNG, at its real size on paper, to put into another
+program's signature or stamp box, such as Adobe Sign. Its limits, also said on the page:
+
+* it is the signature over the one file that was stamped; on any other document it does not match;
+* the other program saves a new file, and the seal does not match that one: send the stamped PDF with it, or finish
+  the document there first and stamp the finished file here;
+* it must be large enough to read: at least 2.5 cm (1 inch) across, or 4 cm (1.6 inches) with a notary's ring.
+
 ## Cancel a seal, replace a stamp (release 0.11.0)
 
 * **Cancel a seal.** If a seal's private key is lost, stolen or exposed, or you stop using the seal, "Cancel this

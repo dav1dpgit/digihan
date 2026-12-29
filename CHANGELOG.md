@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.12.0 (2026-12-28): the pages of PDFs with limits, the seal image, and public records on the scanner
+
+* Stamping page v36: a PDF that opens without a password but limits printing or copying was stamped with only the cover
+  page; its pages were missing, and the page did not say so. Such a PDF is now opened (`pdfopen.js`, new) and its pages
+  follow the cover page like any other PDF's. The copy of the pages does not carry the limits, and the page says so; the
+  attached original is unchanged. The same went for a PDF with a few bytes before its header. For a PDF that needs a
+  password to open, or that cannot be read, the page and the cover sheet now say that the pages are not shown, and why.
+* The scanner and `verify_pdf.py` open such a signed PDF too, and compare its pages with the ones the stamped PDF shows.
+  Before, they reported "Not compared".
+* `pdfopen.js` uses `@cantoo/pdf-lib` 2.11.1 (MIT, `vendor/pdf-lib-open.min.js`), fetched only when such a PDF is met.
+* Stamping page v36: "Save the seal image…" saves the seal alone as a PNG, for another program's signature or stamp
+  box, with its limits beside the button: this document only, not the file the other program saves, and the smallest
+  size at which it reads. The PNG states its real size on paper.
+* Scanner v41: a line for the stamp's public record, with or without the document. When only the seal is scanned, it
+  says that a public record was found, the time it states, the file's SHA-256 hash and that the seal's signature matches
+  that hash, and that which file it is, is not known yet. When there is none, or no relay answered, it says that. A
+  record found for a public key the scanner did not know now gives it that public key (SPEC.md 13.3).
+* Register a seal v4 and the registry of notaries: release number only, and the page comparison above.
+* The ring, its error correction and the format are unchanged.
+
 ## v0.11.0 (2026-12-13): cancelling a seal, replacing a stamp, and test vectors
 
 * Cancelling a seal (SPEC.md section 16). Stamping page v35: "Cancel this seal…" signs a cancellation (a Nostr event,

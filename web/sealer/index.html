@@ -144,6 +144,7 @@ ol.steps li.stopped::before { border-color: var(--sumi-soft); }
 a.download { display: inline-block; background: var(--vermillion); color: #fff; text-decoration: none; font-weight: 600; padding: 11px 16px; border-radius: 8px; }
 /* v16: Nostr signers, QR codes and a second device */
 .sub { margin: 10px 0 4px; padding: 2px 12px 6px; border-left: 3px solid var(--rule); }
+.limits { padding-left: 18px; } .limits li { margin: 0 0 6px; } .limits b { color: var(--sumi); }   /* v36 */
 .qr { background: #fff; padding: 8px; border-radius: 8px; border: 1px solid var(--rule); width: 248px; max-width: 100%; margin: 10px 0; }
 .qr svg { display: block; width: 100%; height: auto; }
 .qr:empty { display: none; }
@@ -380,6 +381,16 @@ html { scrollbar-gutter: stable; }
     <div class="seal-row"><img id="sealImg" alt="the seal"><div class="kv" id="sealInfo"></div></div>
     <div class="row"><a class="download" id="sealDl" download>Download the stamped PDF</a></div>
     <div class="row hide" id="overlayRow"><a class="download" id="overlayDl" download>Download the stamped picture</a></div>
+    <div class="row"><button id="sealPngBtn" aria-expanded="false" aria-controls="sealPngBox">Save the seal image…</button></div>
+    <div class="sub hide" id="sealPngBox">
+      <p class="note">The seal alone, as a picture (PNG), to put into another program's signature or stamp box, such as Adobe Sign. Its limits:</p>
+      <ul class="note limits">
+        <li><b>This document only.</b> The seal is the signature over the file you chose above. On any other document it does not match, so do not keep it as your standing signature.</li>
+        <li><b>It does not cover changes.</b> The other program saves a new file, and the seal does not match that one. Send the stamped PDF with it: the seal is checked against that. To cover the finished document, finish it there first, then stamp it here.</li>
+        <li><b>Size.</b> <span id="sealPngSize"></span></li>
+      </ul>
+      <div class="row"><a class="download" id="sealPngDl" download>Save the seal image</a></div>
+    </div>
     <img id="overlayImg" class="overlay-prev hide" alt="the stamped picture">
     <div class="pub hide" id="pubResult"></div>
     <p class="note">To check it: open the scanner, scan the seal, then tap “Check against a document…” and pick this PDF.</p>
@@ -422,7 +433,7 @@ html { scrollbar-gutter: stable; }
   </div>
 </section>
 
-<footer>stamping page v35 · release <span id="relCode">0.11.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>stamping page v36 · release <span id="relCode">0.12.0</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <input type="file" id="artImageIn" accept="image/*">
@@ -450,6 +461,7 @@ html { scrollbar-gutter: stable; }
 <script src="nostrsign.js"></script>
 <script src="publish.js"></script>
 <script src="vendor/pdf-lib.min.js"></script>
+<script src="pdfopen.js"></script>
 <script>if ("serviceWorker" in navigator && window.isSecureContext) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 <script>
 "use strict";
@@ -467,7 +479,7 @@ const SITE_URL = "https://digihan.org";     // v19: shown under the seal when "A
 // v17: the page and the code it loaded must come from one release. A phone keeps a copy of the code for
 // offline use, and an open tab keeps the code it opened with; an older copy is named here, plainly,
 // instead of failing later. dhseal.js before release 0.6.2 has no RELEASE.
-const RELEASE = "0.11.0";
+const RELEASE = "0.12.0";
 if (DHS.RELEASE !== RELEASE || typeof DHP === "undefined" || DHP.RELEASE !== RELEASE) {   // v21: publish.js too
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE !== RELEASE ? DHS.RELEASE || "an older release" : typeof DHP === "undefined" ? "publish.js missing" : "publish.js " + DHP.RELEASE) + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code (" + (DHS.RELEASE !== RELEASE ? (DHS.RELEASE ? "release " + DHS.RELEASE : "from before release 0.6.2") : typeof DHP === "undefined" ? "without publish.js" : "publish.js of release " + DHP.RELEASE) +
@@ -1414,12 +1426,31 @@ async function drawAndCheck(payload, kind) {
   if (ring) { const o = decodeRegistration(gray, F, F, r); if (!o || DHV.hex(o.data) !== DHV.hex(ring)) throw new Error("The notary's ring did not read back. Nothing was saved."); }
   return new Uint8Array(await (await new Promise(res => cv.toBlob(res, "image/png"))).arrayBuffer());
 }
+// v36: the seal alone, as a PNG to save. Its size on paper is written into the file (pHYs), so a program that goes by it
+// places the seal at its real size; and what a reader needs is said beside the button.
+// The smallest sizes were measured (2026-12-28): the drawing at 600 pixels, placed on a page, read at 200 dots an inch.
+const SEAL_SIZE_TEXT = {
+  seal: "At least 2.5 cm (1 inch) across; 4 cm (1.6 inches) or more reads better from a screen or a print. Its own size is 4.5 cm.",
+  notary: "At least 3 cm (1.2 inches) across; 4.5 cm (1.8 inches) or more reads better from a screen or a print. Its own size is 4.9 cm.",
+  registered: "With the notary's ring, at least 4 cm (1.6 inches) across; 5 cm (2 inches) or more reads better from a screen or a print. Its own size is 6.1 cm." };
+function sealImage(png, kind, base) {
+  const d = new Uint8Array(9), v = new DataView(d.buffer), cs = pngChunks(png).filter(c => c.type !== "pHYs");
+  v.setUint32(0, DPMM * 1000); v.setUint32(4, DPMM * 1000); d[8] = 1;                    // pixels in a metre
+  const out = pngBuild([cs[0], { type: "pHYs", data: d }, ...cs.slice(1)]);
+  $("sealPngDl").href = save(out, base + "_seal.png", "image/png"); $("sealPngDl").download = base + "_seal.png";
+  $("sealPngSize").textContent = SEAL_SIZE_TEXT[kind] || SEAL_SIZE_TEXT.seal;
+  $("sealPngBox").classList.add("hide"); $("sealPngBtn").setAttribute("aria-expanded", "false");
+}
+$("sealPngBtn").addEventListener("click", () => { const hid = $("sealPngBox").classList.toggle("hide"); $("sealPngBtn").setAttribute("aria-expanded", String(!hid)); });
 async function buildPdf(o) {
   const { PDFDocument, StandardFonts, PDFName, PDFString, PDFHexString, rgb } = PDFLib;
-  let src = null;
-  if (o.isPdf) try { src = await PDFDocument.load(o.doc.bytes, { updateMetadata: false }); } catch (e) { src = null; }
+  // v36: a PDF that opens without a password but limits printing or copying is opened too (pdfopen.js); before, only the
+  // cover page was made for it
+  let src = null, opened = null;
+  if (o.isPdf) { opened = await DHF.open(o.doc.bytes, PDFLib); src = opened.doc; }
   const out = await PDFDocument.create();
-  const size = src ? src.getPage(0).getSize() : { width: 612, height: 792 };
+  let size = { width: 612, height: 792 };
+  if (src) try { size = src.getPage(0).getSize(); } catch (e) {}                 // v36: a page without a size does not stop the stamp
   const W = size.width, H = size.height, page = out.addPage([W, H]);
   const bold = await out.embedFont(StandardFonts.HelveticaBold), font = await out.embedFont(StandardFonts.Helvetica);
   // v33: the picture is 45 mm, 61 mm with the notary's ring around the seal, 48.5 mm with a notary's ridged edge;
@@ -1448,7 +1479,10 @@ async function buildPdf(o) {
   let shown = "";
   if (src) shown = copied ? (copied === 1 ? "Page 2 is a copy of its page" : "Pages 2-" + (copied + 1) + " are a copy of its pages")
     + " for reading; the attached file is what was signed." : "Its pages could not be copied here: open the attachment to read it.";
-  if (!src) {
+  if (opened) o.pagesShown = copied > 0 ? (opened.limited ? "limited" : "yes") : opened.state === "password" ? "password" : "no";       // v36: said on the page after stamping
+  if (!src && o.isPdf) shown = opened.state === "password" ? "This PDF needs a password to open, so its pages are not shown here: open the attachment to read it."
+    : "Its pages could not be read here: open the attachment to read it.";
+  else if (!src) {
     const r = await readablePages(out, o.doc, W, H);
     if (r.what === "text") shown = (r.pages === 1 ? "Page 2 shows its text" : "Pages 2-" + (r.pages + 1) + " show its text") + (r.cut ? " (the first " + r.pages + " pages)" : "") + " for reading; the attached file is what was signed.";
     else if (r.what === "picture") shown = "Page 2 shows the picture; the attached file is what was signed.";
@@ -1627,12 +1661,18 @@ async function finishSeal(payload, stampEvent) {
       replaces = { ev, name: p.repl.name, sha: p.repl.sha }; hide($("sealMsg")); done(k++);
     }
     const fp = await DHV.fingerprint(key.pub), npub = DHV.npubEncode(key.pub);
-    const isPdf = /^%PDF/.test(new TextDecoder("latin1").decode(doc.bytes.slice(0, 5)));
+    const isPdf = DHF.isPdf(doc.bytes);                      // v36: a few bytes before %PDF are allowed, as PDF readers do
     const site = $("optSite").checked;                       // v19
-    const pdf = await buildPdf({ doc, isPdf, docHash, payload, ts, anchor, proof, sealPng, fp, npub, stampEvent, site, publish: pubOpt.blossom, kind, replaces }); done(k++);
+    const made = { doc, isPdf, docHash, payload, ts, anchor, proof, sealPng, fp, npub, stampEvent, site, publish: pubOpt.blossom, kind, replaces };
+    const pdf = await buildPdf(made); done(k++);
+    // v36: when the PDF's pages are not in the stamped PDF, the page says so and why
+    const pagesNote = made.pagesShown === "password" ? " This PDF needs a password to open, so its pages are not shown in the stamped PDF: it has the cover page, with your PDF attached unchanged."
+      : made.pagesShown === "no" ? " Your PDF's pages could not be read, so they are not shown in the stamped PDF: it has the cover page, with your PDF attached unchanged." : "";
+    const limitNote = made.pagesShown === "limited" ? " Your PDF limits printing or copying. The copy of its pages in the stamped PDF does not carry those limits; the attached original does." : "";
     const base = doc.name.replace(/\.[^.]+$/, "") || "document";
     $("sealDl").href = save(pdf, base + "_stamped.pdf", "application/pdf"); $("sealDl").download = base + "_stamped.pdf";
     $("sealImg").src = URL.createObjectURL(new Blob([sealPng], { type: "image/png" }));
+    sealImage(sealPng, kind, base);                          // v36: the seal alone, to save
     $("overlayRow").classList.add("hide"); $("overlayImg").classList.add("hide"); $("pubResult").classList.add("hide");
     let overlayNote = "", picFile = null;
     if (wantPicture(doc)) {                                                          // v18: a JPEG photo too, kept as JPEG
@@ -1681,7 +1721,7 @@ async function finishSeal(payload, stampEvent) {
       } else replNote = " The replacement notice is attached; it was not published, as you chose.";
       repl = null; replShow(); $("replWhy").value = ""; hide($("replMsg")); $("replBox").classList.add("hide");
     }
-    show($("sealMsg"), stampNote || overlayNote || pubNote || replWarn ? "warn" : "ok", "Stamped." + stampNote + overlayNote + pubNote + replNote
+    show($("sealMsg"), stampNote || overlayNote || pubNote || replWarn || pagesNote ? "warn" : "ok", "Stamped." + pagesNote + limitNote + stampNote + overlayNote + pubNote + replNote
       + (rekeyed ? " Your private key file was also re-encrypted with a stronger method: save it again in step 1." : ""));
     rekeyed = false;
   } catch (e) { stopSteps(); show($("sealMsg"), "bad", e.message); }

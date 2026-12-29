@@ -545,3 +545,18 @@ def test_verify_pdf_later_notices(tmp_path):
     assert r.returncode == 0 and "REPLACES: this stamp says it replaces an earlier stamp by this public key: old.jpg" in r.stdout \
         and "the replacement notice" in r.stdout, r.stdout + r.stderr
     assert "not a DigiHan cancellation" in run(src, "--notice", put("junk.json", {"kind": 1})).stdout
+
+
+def test_pagecheck_pdf_with_limits():
+    """release 0.12.0: a signed PDF that opens without a password but limits printing or copying is opened and compared"""
+    import io, pagecheck
+    from pypdf import PdfReader, PdfWriter
+    for f in ("limited", "limited_web"):
+        doc, stamped = _fix(f + ".pdf"), _fix(f + "_cover.pdf")
+        assert PdfReader(io.BytesIO(doc)).is_encrypted
+        assert pagecheck.check(stamped, doc)["status"] == "match"
+        w = PdfWriter(clone_from=PdfReader(io.BytesIO(stamped))); w.pages[1].rotate(90)
+        o = io.BytesIO(); w.write(o)
+        assert pagecheck.check(o.getvalue(), doc)["status"] == "differ"
+    r = pagecheck.check(_fix("needs_password_cover.pdf"), _fix("needs_password.pdf"))
+    assert r["status"] == "none" and "needs a password to open." in r["text"]

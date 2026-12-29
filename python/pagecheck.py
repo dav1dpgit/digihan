@@ -721,8 +721,11 @@ def _compare(stamped, signed, seal_image):
         return none("Not compared: the signed file is not a PDF. Read the signed file itself.")
     try:
         O = PdfReader(io.BytesIO(signed), strict=False)
-        if O.is_encrypted:
-            return none("Not compared: the signed PDF is password-protected, so its pages are not shown in this PDF. Read the signed file itself.")
+        # release 0.12.0: a PDF that opens without a password but limits printing or copying (an empty password) is
+        # opened, and its pages compared like any other's
+        if O.is_encrypted and not O.decrypt(""):
+            return none("Not compared: the signed PDF needs a password to open" + (", so the pages shown in this PDF cannot be checked against it."
+                        if cover and len(sp) > 1 else ".") + " Read the signed file itself.")
         op = list(O.pages)
     except Exception:
         return none("Not compared: the signed PDF could not be read here. Read the signed file itself.")

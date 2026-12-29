@@ -18,7 +18,10 @@
 // corner (pictureDiff; the scanner decodes the two pictures). attachedFiles lists the files a PDF viewer shows as
 // attached, so that a file that is not part of the stamp can be named.
 //
-// Needs pdf-lib (PDFLib), passed in. Runs in browsers and in Node.
+// Release 0.12.0: a signed PDF that opens without a password but limits printing or copying is opened (pdfopen.js) and
+// its pages compared like any other's.
+//
+// Needs pdf-lib (PDFLib), passed in, and pdfopen.js (DHF). Runs in browsers and in Node.
 "use strict";
 
 const DHC = (() => {
@@ -548,9 +551,10 @@ const DHC = (() => {
         + " it redrawn for reading. Read the signed file itself.");
       return none("Not compared: the signed file is not a PDF. Read the signed file itself.");
     }
-    try { O = await L.PDFDocument.load(signed, { updateMetadata: false, ignoreEncryption: true }); }
-    catch (e) { return none("Not compared: the signed PDF could not be read here. Read the signed file itself."); }
-    if (O.isEncrypted) return none("Not compared: the signed PDF is password-protected, so its pages are not shown in this PDF. Read the signed file itself.");
+    const opened = await (typeof DHF !== "undefined" ? DHF : require("./pdfopen.js")).open(signed, L);     // release 0.12.0
+    if (!opened.doc) return none("Not compared: the signed PDF " + (opened.state === "password" ? "needs a password to open" : "could not be read here")
+      + (cover && sp.length > 1 ? ", so the pages shown in this PDF cannot be checked against it." : ".") + " Read the signed file itself.");
+    O = opened.doc;
     const op = pagesOf(L, O), cmp = comparer(L, O.context, S.context), notes = [];
     const differ = text => ({ status: "differ", text: "No match: " + text + " Read the signed file, not the pages in this PDF.", notes });
     try {

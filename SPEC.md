@@ -325,7 +325,8 @@ own objects only (section 8); the ring, payload and signatures are unchanged. Ad
 reference pages for registering a seal and notarizing a document (15.6), and a registered seal on a notarized record
 (15.5). Added 2026-12-13 (release 0.11.0): cancelling a seal or a registration (section 16, including the registry's
 `cancelled` list) and replacing a stamp (section 17); the canonical JSON profile named `digihan-canonical-json/1`
-(15.1), with the same bytes as before. The ring, payload and signatures are unchanged.
+(15.1), with the same bytes as before. The ring, payload and signatures are unchanged. Added 2026-12-28 (release
+0.12.0): what a reader says about a public record when only the seal is at hand (13.3).
 
 **v0.4 (from v0.3).** Flag bit 0 defined: anchored seals, "made no earlier than block A" (section 11.1).
 OpenTimestamps proofs over the payload, "existed no later than block B" (section 11.2). Block data from a
@@ -459,6 +460,11 @@ content    "DigiHan stamp. Document SHA-256: " + hex(doc_hash) + "."
   its seal data must be the ring's payload, and the seal is checked against the original inside it.
 * With no copy to download, a record still lets a reader check the signature against the record's `x` hash.
   That shows the key signed a file with that hash; it does not show which file the reader holds.
+* **Only the seal is at hand** (release 0.12.0). A reader that finds a record SHOULD say so without waiting for the
+  file: that a public record of this stamp exists, the time it states (`created_at`), the file's SHA-256, whether the
+  seal's signature matches that hash, and that which file it is, is not known yet. `created_at` is stated by the
+  signer; relays do not prove it, and a reader MUST NOT present it as proven. A reader that found none SHOULD say
+  whether any relay answered: a record is optional, and its absence says nothing against the stamp.
 
 ## 14. Who signed (reader rule; optional name)
 
