@@ -17,8 +17,8 @@
 * The notary's ring is now looked for in a photo whichever way the seal inside it was read, and a registered seal is no
   longer described as square in the result's details.
 * `tests/make_damaged.py` and `read_damaged.js`: 2,304 computer-made frames with simulated tilt, blur, noise and paper
-  texture. With up to 1/8 blank, inked, cut or covered, 1,149 of 1,152 read; none was read as other data. Not yet tested
-  on photos of printed seals. New: `web/scanner/damaged.test.js`.
+  texture. With up to 1/8 blank, inked, cut or covered, 1,149 of 1,152 read; none was read as other data. Also tested on
+  paper: a printed sheet of whole and damaged seals, scanned with a phone; all read. New: `web/scanner/damaged.test.js`.
 * The ring, its error correction and the format are unchanged: seals already made are read this way too. The Python tools
   read whole rings only, as before.
 * Stamping page, Register a seal and the registry of notaries: release number only.
