@@ -45,7 +45,7 @@ Nostr stamp event, which any Nostr signer app can sign.
 
 ## Check a seal on a phone
 
-1. Open the scanner and point it at the seal, or use the photo button.
+1. Open **Confirm seal** (digihan.org/scan) and point the camera at the seal, or use the photo button.
 2. The scanner reads the ring and looks up the signer's public key: the registration inside a stamped file you
    opened, public keys saved on the phone, then Nostr relays (it sends only the 8-byte public key id). The
    sample seals' public keys come from the site's `registry.json` until those seals are remade.

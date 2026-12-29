@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>DigiHan seal scanner</title>
+<title>DigiHan · Confirm seal</title>
 <meta name="description" content="Scan a DigiHan seal with your phone's camera: see whether its signature is valid for the document, and when the document was stamped.">
 <!-- the picture and words an app shows for a link to this page -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="DigiHan">
-<meta property="og:title" content="DigiHan seal scanner">
+<meta property="og:title" content="Confirm a DigiHan seal">
 <meta property="og:description" content="Scan a DigiHan seal with your phone's camera: see whether its signature is valid for the document, and when the document was stamped.">
 <meta property="og:url" content="https://digihan.org/scan">
 <meta property="og:image" content="https://digihan.org/link-preview-v1.png">
@@ -140,8 +140,8 @@ input[type=file] { display:none; }
   <div class="scan-inner"><video class="scan-video" id="video" playsinline muted autoplay></video></div>
 
   <div class="scan-head">
-    <h1>Digi<span>Han</span> seal scanner</h1>
-    <div class="v">scanner v44 · release <span id="relCode">0.13.2</span> · format v0.5</div>
+    <h1>Digi<span>Han</span> · Confirm seal</h1>
+    <div class="v">scanner v45 · release <span id="relCode">0.13.3</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -240,9 +240,9 @@ function say(t) { statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.13.2";
+const RELEASE = "0.13.3";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
-  $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open the scanner again";
+  $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open Confirm seal again";
 
 function grayFrom(src, sw, sh) {
   const scale = Math.min(1, MAXDIM / Math.max(sw, sh));

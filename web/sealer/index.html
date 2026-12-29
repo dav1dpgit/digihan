@@ -192,7 +192,7 @@ html { scrollbar-gutter: stable; }
     <a href="how"><b>How it works</b></a>
     <a href="seal" aria-current="page"><b>Stamp a document</b></a>
     <a href="register"><b>Registered seal (Jitsuin)</b></a>
-    <a href="scan"><b>Confirm Seal</b></a>
+    <a href="scan"><b>Confirm seal</b></a>
     <a href="builders"><b>For builders</b></a>
     <a href="https://github.com/dav1dpgit/digihan"><b>Source code</b></a>
   </nav>
@@ -404,7 +404,7 @@ html { scrollbar-gutter: stable; }
     </div>
     <img id="overlayImg" class="overlay-prev hide" alt="the stamped picture">
     <div class="pub hide" id="pubResult"></div>
-    <p class="note">To check it: open the scanner, scan the seal, then tap “Check against a document…” and pick this PDF.</p>
+    <p class="note">To check it: open Confirm seal from the menu, scan the seal, then tap “Check against a document…” and pick this PDF.</p>
   </div>
 </section>
 
@@ -445,7 +445,7 @@ html { scrollbar-gutter: stable; }
   </div>
 </section>
 
-<footer>stamping page v38 · release <span id="relCode">0.13.2</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>stamping page v39 · release <span id="relCode">0.13.3</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <input type="file" id="artImageIn" accept="image/*">
@@ -491,7 +491,7 @@ const SITE_URL = "https://digihan.org";     // v19: shown under the seal when "A
 // v17: the page and the code it loaded must come from one release. A phone keeps a copy of the code for
 // offline use, and an open tab keeps the code it opened with; an older copy is named here, plainly,
 // instead of failing later. dhseal.js before release 0.6.2 has no RELEASE.
-const RELEASE = "0.13.2";
+const RELEASE = "0.13.3";
 if (DHS.RELEASE !== RELEASE || typeof DHP === "undefined" || DHP.RELEASE !== RELEASE) {   // v21: publish.js too
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE !== RELEASE ? DHS.RELEASE || "an older release" : typeof DHP === "undefined" ? "publish.js missing" : "publish.js " + DHP.RELEASE) + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code (" + (DHS.RELEASE !== RELEASE ? (DHS.RELEASE ? "release " + DHS.RELEASE : "from before release 0.6.2") : typeof DHP === "undefined" ? "without publish.js" : "publish.js of release " + DHP.RELEASE) +

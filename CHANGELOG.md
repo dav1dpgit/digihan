@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.13.3 (2026-12-29): Confirm seal
+
+* The scanner's page is titled "DigiHan · Confirm seal", like its menu item, which is now written with a small s.
+* Scanner v45, stamping page v39, Register a seal v6 and the registry of notaries v4: this wording only.
+
 ## v0.13.2 (2026-12-29): wording
 
 * The scan result's details say "round, 45 mm" or "square, 45 mm" for the frame. They said "round · jitsuin" for every
