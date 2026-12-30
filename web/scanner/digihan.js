@@ -7,7 +7,7 @@
 // Stream: 28-bit sync 0xE769C57 || RS(123,78) codeword bits, track-major from the innermost
 // track; bit 0 starts at 12 o'clock under the key bridge and the stream runs clockwise.
 "use strict";
-const DECODER_RELEASE = "0.13.4";      // the scanner page compares this with its own release (an older copy shows up)
+const DECODER_RELEASE = "0.13.5";      // the scanner page compares this with its own release (an older copy shows up)
 
 // v0.2: 28-bit sync 0xE769C57 (low cyclic autocorrelation, runs <= 3).
 // 28 + 8*(78+45) === 1012 === ring capacity: no blank arc, spare capacity
@@ -1264,11 +1264,32 @@ function decodeDamaged(gray, w, h) {
   }
   return null;
 }
-// a still picture (RGBA) the first reading could not read: in grey, by the ink's colour, and light on dark
-function decodeDamagedPicture(rgba, w, h) {
+const plainGray = (rgba, w, h) => {
   const gray = new Uint8Array(w * h);
   for (let i = 0, j = 0; j < gray.length; i += 4, j++) gray[j] = (rgba[i] * 299 + rgba[i + 1] * 587 + rgba[i + 2] * 114) / 1000 | 0;
-  return decodeDamaged(gray, w, h) || decodeDamaged(inkGray(rgba, w, h), w, h) || decodeDamaged(gray.map(v => 255 - v), w, h);
+  return gray;
+};
+// release 0.13.5: the red part of the picture alone, as one more grey picture to try. The contrast differs from plain
+// grey, so the second reading starts its search for the ring's exact place from somewhere else and can succeed where
+// plain grey did not; and red pen, or a red stamp, across a seal printed in black is not there in red
+function redGray(rgba, w, h) {
+  const out = new Uint8Array(w * h);
+  for (let i = 0, j = 0; j < out.length; i += 4, j++) out[j] = rgba[i];
+  return out;
+}
+// a still picture (RGBA) the first reading could not read: in grey, in red, by the ink's colour, and light on dark
+function decodeDamagedPicture(rgba, w, h) {
+  const gray = plainGray(rgba, w, h);
+  return decodeDamaged(gray, w, h) || decodeDamaged(redGray(rgba, w, h), w, h) || decodeDamaged(inkGray(rgba, w, h), w, h) || decodeDamaged(gray.map(v => 255 - v), w, h);
+}
+// release 0.13.5: a photo, read every way there is, the quick ways first. The search of the corners takes ten times as
+// long as all of the others together, so it comes last. (decodePicture above is the first reading alone, in its own
+// order, and stays as it was: the stamping page and the page check go by it.)
+function decodeStill(rgba, w, h) {
+  const gray = plainGray(rgba, w, h), ink = inkGray(rgba, w, h);
+  return outermost(decodeGray(gray, w, h), decodeOutlines(gray, w, h)) || decodePlates(gray, w, h)
+    || decodeDamagedPicture(rgba, w, h) || decodeInkFrame(ink, w, h)
+    || decodePhoto(gray, w, h) || decodeInk(ink, w, h);
 }
 // the notary's ring around a seal that was read, when decodeRegistration could not read it
 function decodeRegistrationDamaged(gray, w, h, inner) {
@@ -1283,5 +1304,5 @@ function decodeRegistrationDamaged(gray, w, h, inner) {
 if (typeof module !== "undefined") {
   module.exports = { DECODER_RELEASE, decodeGray, decodePhoto, decodePicture, decodeInk, decodeInkFrame, inkGray, decodeCorners, decodePlates, sealPlates, sealOutlines, decodeWithGeom, makeImg, Geometry, PROFILES,
                      parsePayload, rsDecode, decodeRegistration, REG_GEOM,
-                     rsDecodeMissing, decodeDamaged, decodeDamagedPicture, decodeRegistrationDamaged };
+                     rsDecodeMissing, decodeDamaged, decodeDamagedPicture, redGray, decodeStill, decodeRegistrationDamaged };
 }

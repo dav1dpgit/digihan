@@ -37,6 +37,8 @@ jobs:
           python make_nested.py
           node decode_frames.js photo nested | tee nested.txt && grep -q "TOTAL *150/150$" nested.txt
           node decode_frames.js camera nested | tee nested_camera.txt && ! grep -q "different seal" nested_camera.txt
+          node decode_frames.js still nested | tee nested_still.txt && grep -q "TOTAL *150/150$" nested_still.txt
+          node decode_frames.js live nested | tee nested_live.txt && grep -q "TOTAL *150/150$" nested_live.txt
   online:
     runs-on: ubuntu-latest
     timeout-minutes: 10

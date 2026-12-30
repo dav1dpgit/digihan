@@ -86,6 +86,23 @@ const same = (r, p) => !!r && V.hex(r.data) === V.hex(p);
   const u = draw(bad, 15, { inside }); ok(!D.decodeDamaged(u.g, u.w, u.h), "an outer ring that cannot be read: nothing, not the inner seal");
 }
 
+{ // release 0.13.5: a seal printed in black, with red pen over half of its ring: dark in grey and by the ink's colour, gone in red
+  const colour = (r, gb, w, h) => { const c = new Uint8Array(4 * w * h).fill(255); for (let i = 0; i < w * h; i++) { c[4 * i] = r[i]; c[4 * i + 1] = c[4 * i + 2] = gb[i]; } return c; };
+  let grey = 0, red = 0, still = 0; const runs = 8;
+  for (let i = 0; i < runs; i++) {
+    const p = sealData(), px = 6 + i / 4, w = draw(S.buildStream(p), px, { turn: 47 * i }), gb = w.g.slice();
+    for (let y = 0; y < w.h; y++) for (let x = 0; x < w.w / 2; x++) if (Math.hypot(x - w.w / 2, y - w.h / 2) < 24 * px) gb[y * w.w + x] = 30;
+    const c = colour(w.g, gb, w.w, w.h), g = new Uint8Array(w.g.length); for (let j = 0; j < g.length; j++) g[j] = (c[4 * j] * 299 + c[4 * j + 1] * 587 + c[4 * j + 2] * 114) / 1000;
+    if (D.decodeGray(g, w.w, w.h) || D.decodeDamaged(g, w.w, w.h) || D.decodeDamaged(D.inkGray(c, w.w, w.h), w.w, w.h)) grey++;
+    if (same(D.decodeDamaged(D.redGray(c, w.w, w.h), w.w, w.h), p)) red++;
+    if (same(D.decodeStill(c, w.w, w.h), p)) still++;
+  }
+  ok(grey === 0, "red pen over half the ring: not read in grey or by the ink's colour (" + grey + ")"); ok(red === runs, "read in red: " + red + " of " + runs); ok(still === runs, "and by the photo path: " + still + " of " + runs);
+  const p = sealData(), w = draw(S.buildStream(p), 9), c = colour(w.g, w.g, w.w, w.h); ok(same(D.decodeStill(c, w.w, w.h), p), "an ordinary seal, by the photo path");
+  ok(same(D.decodeStill(c.map((v, j) => j % 4 === 3 ? 255 : 255 - v), w.w, w.h), p), "and light on dark");
+  ok(!D.decodeStill(bytes(4 * 300 * 300), 300, 300), "coloured noise: nothing is read");
+}
+
 // ---- a registered seal: the same part missing from both rings ----
 function grayOfPng(b) {                    // 8-bit, not interlaced, as tests/notary/make_fixtures.py writes it
   let p = 8, w, h, ch; const z = [];

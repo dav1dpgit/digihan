@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.13.5 (2026-12-29): seals printed small
+
+* The scanner also reads the red part of a picture alone, live and in a photo: one more try at a seal that plain grey did
+  not give. A small printed seal on paper that failed at most picture sizes in grey reads at nearly all of them in red.
+* Scanner v47 asks an iPhone's camera for 1920×1080. It used to ask for nothing, and Safari then gives 640×480, too few
+  pixels for a small seal. The scan screen's status line shows the size the camera gave.
+* A photo is read the quick ways first and the slow search last, so a hard photo that can be read takes under a second
+  instead of several.
+* The ring, its error correction and every seal made so far are unchanged. A notary's ring is looked for in red too.
+* The other pages: release number only.
+
 ## v0.13.4 (2026-12-29): messages that stay up
 
 * Scanner v46: a message about a file, such as "no seal decoded in that photo", stays up for 10 seconds. The camera's own

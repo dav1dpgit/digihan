@@ -141,7 +141,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> · Confirm seal</h1>
-    <div class="v">scanner v46 · release <span id="relCode">0.13.4</span> · format v0.5</div>
+    <div class="v">scanner v47 · release <span id="relCode">0.13.5</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -245,7 +245,7 @@ function sayCamera(t) { if (Date.now() >= noteUntil) statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.13.4";
+const RELEASE = "0.13.5";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open Confirm seal again";
 
@@ -310,10 +310,11 @@ function loop() {
       const t0 = performance.now();
       // v27: every third frame is read by the ink's colour (a seal with a transparent background on a picture)
       // v42: on every third frame, when the ordinary reading finds nothing, a ring with a part missing is looked for too
-      const r = frames % 3 === 0 ? decodeInkFrame(inkGray(d, w, h), w, h) : decodeGray(g, w, h) || (frames % 3 === 1 ? decodeDamaged(g, w, h) : null);
+      // v47: and in the red part of the picture alone (one more try, with another contrast)
+      const r = frames % 3 === 0 ? decodeInkFrame(inkGray(d, w, h), w, h) : decodeGray(g, w, h) || decodeDamaged(frames % 3 === 1 ? g : redGray(d, w, h), w, h);
       const ms = Math.round(performance.now() - t0);
-      if (r) { busy = false; showResult(withRing(r, g, w, h)); return; }
-      if (frames % 4 === 0) sayCamera("scanning · " + frames + " frames · " + ms + "ms");
+      if (r) { busy = false; showResult(withRing(r, g, w, h, d)); return; }
+      if (frames % 4 === 0) sayCamera("scanning · " + video.videoWidth + "×" + video.videoHeight + " · " + frames + " frames · " + ms + "ms");
     } catch (e) { /* keep scanning */ }
     busy = false;
   }
@@ -325,11 +326,15 @@ async function startCamera() {
   camMsg.classList.add("hide");
   sayCamera("opening camera…");
   try {
-    // Rule: iOS gets NO constraints (forcing resolution shifts the
-    // colour profile and its unconstrained feed is already high-res); non-iOS
-    // gets the standard Android block.
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: "environment" }, audio: false });
+    // v47: an iPhone is asked for 1920×1080. Asked for nothing, Safari gives 640×480 (this page used to take that for
+    // its full size), in which a seal printed small is under the reader's limit however close it is held. Asked for as
+    // "ideal": a phone that cannot do it gives the nearest it has. Other phones get the standard Android block, below.
+    const back = { facingMode: "environment" }, size = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: IS_IOS ? { ...back, ...size } : back, audio: false }); }
+    catch (e) {
+      if (!IS_IOS || !e || e.name !== "OverconstrainedError") throw e;                    // the size refused: any size, then
+      stream = await navigator.mediaDevices.getUserMedia({ video: back, audio: false });
+    }
     video.srcObject = stream;
     await video.play();
     track = stream.getVideoTracks()[0] || null;
@@ -923,8 +928,8 @@ function showSigned(c, d, k, r) {
 // notary stamped; it carries the person's stamped PDF, attached unchanged, and the certificate's facts. Who is a
 // notary comes only from the public registry of notaries (signed with the provider's private key) and, for the
 // examples, digihan.org's sample list; never from the files themselves.
-function withRing(r, gray, w, h) {               // the notary's ring, read once the seal inside it is read (digihan.js)
-  if (r && !r.ring) { try { const g = decodeRegistration(gray, w, h, r) || decodeRegistrationDamaged(gray, w, h, r); if (g) r.ring = g.data; } catch (e) {} }
+function withRing(r, gray, w, h, d) {            // the notary's ring, read once the seal inside it is read (digihan.js)
+  if (r && !r.ring) { try { const g = decodeRegistration(gray, w, h, r) || decodeRegistrationDamaged(gray, w, h, r) || (d ? decodeRegistrationDamaged(redGray(d, w, h), w, h, r) : null); if (g) r.ring = g.data; } catch (e) {} }
   return r;
 }
 const PROVIDER = null;                           // the provider's public key (hex) that signs the registry of notaries: not published yet
@@ -1579,7 +1584,8 @@ $("fileIn").addEventListener("change", async ev => {
     // no longer hides it), and tried inverted for a seal shown light on dark. v27: then read by the ink's
     // colour, for a seal with a transparent background
     // v42: then for a ring with a part missing; and the notary's ring is looked for whichever way the seal was read
-    const r = withRing(decodePhoto(g, w, h) || decodeInk(inkGray(d, w, h), w, h) || decodeDamagedPicture(d, w, h), g, w, h);
+    // v47: in the red part of the picture too, and the quick ways first (decodeStill)
+    const r = withRing(decodeStill(d, w, h), g, w, h, d);
     if (r) showResult(r, inside);
     else { sayNote("no seal decoded in that photo — try closer or flatter"); if (raw) offerLookup(f.name, raw); }
     ev.target.value = "";
