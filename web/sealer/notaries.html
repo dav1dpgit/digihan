@@ -258,7 +258,7 @@ input[type=date], input[type=datetime-local] { font: 16px var(--text); padding: 
 
 <input type="file" id="cDeclIn" accept="application/json,.json">
 
-<footer>registry of notaries v4 · release <span id="relCode">0.13.3</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>registry of notaries v4 · release <span id="relCode">0.13.4</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <script>
@@ -282,7 +282,7 @@ input[type=date], input[type=datetime-local] { font: 16px var(--text); padding: 
 "use strict";
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder(), dec = new TextDecoder();
-const RELEASE = "0.13.3";
+const RELEASE = "0.13.4";
 const PROVIDER = null;     // the provider's public key (hex) the scanner trusts; the same constant as in the scanner
 if (DHS.RELEASE !== RELEASE) { $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE || "an older release") + ")"; show($("relMsg"), "bad", "This page loaded an older copy of its code. Close this tab and open it again."); }
 function show(el, kind, text) { el.className = "msg" + (kind ? " " + kind : ""); el.textContent = text; el.classList.remove("hide"); }

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.13.4 (2026-12-29): messages that stay up
+
+* Scanner v46: a message about a file, such as "no seal decoded in that photo", stays up for 10 seconds. The camera's own
+  status line used to replace it after about a tenth of a second.
+* The other pages and the ring reader: release number only.
+
 ## v0.13.3 (2026-12-29): Confirm seal
 
 * The scanner's page is titled "DigiHan · Confirm seal", like its menu item, which is now written with a small s.

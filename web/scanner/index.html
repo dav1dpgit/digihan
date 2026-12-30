@@ -141,7 +141,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> · Confirm seal</h1>
-    <div class="v">scanner v45 · release <span id="relCode">0.13.3</span> · format v0.5</div>
+    <div class="v">scanner v46 · release <span id="relCode">0.13.4</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -236,11 +236,16 @@ const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent || "") ||
 const MAXDIM = 1400;
 let scanning = false, frames = 0, stream = null, track = null, busy = false;
 
-function say(t) { statusEl.textContent = t; }
+// v46: a message about a file (a photo with no seal in it, say) stays up for 10 seconds; the camera's own lines, which
+// follow each other several times a second, wait until then
+let noteUntil = 0;
+function say(t) { statusEl.textContent = t; noteUntil = 0; }
+function sayNote(t, secs = 10) { statusEl.textContent = t; noteUntil = Date.now() + secs * 1000; }
+function sayCamera(t) { if (Date.now() >= noteUntil) statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.13.3";
+const RELEASE = "0.13.4";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open Confirm seal again";
 
@@ -308,7 +313,7 @@ function loop() {
       const r = frames % 3 === 0 ? decodeInkFrame(inkGray(d, w, h), w, h) : decodeGray(g, w, h) || (frames % 3 === 1 ? decodeDamaged(g, w, h) : null);
       const ms = Math.round(performance.now() - t0);
       if (r) { busy = false; showResult(withRing(r, g, w, h)); return; }
-      if (frames % 4 === 0) say("scanning · " + frames + " frames · " + ms + "ms");
+      if (frames % 4 === 0) sayCamera("scanning · " + frames + " frames · " + ms + "ms");
     } catch (e) { /* keep scanning */ }
     busy = false;
   }
@@ -318,7 +323,7 @@ function loop() {
 async function startCamera() {
   if (scanning || sheet.classList.contains("up")) return;
   camMsg.classList.add("hide");
-  say("opening camera…");
+  sayCamera("opening camera…");
   try {
     // Rule: iOS gets NO constraints (forcing resolution shifts the
     // colour profile and its unconstrained feed is already high-res); non-iOS
@@ -337,13 +342,13 @@ async function startCamera() {
     }
     // An external stop (iOS red pill) is honest — say so, don't hang.
     if (track) track.addEventListener("ended", () => {
-      scanning = false; say(""); showCamMsg("The camera was stopped.");
+      scanning = false; sayCamera(""); showCamMsg("The camera was stopped.");
     });
     scanning = true; frames = 0;
-    say("scanning…");
+    sayCamera("scanning…");
     requestAnimationFrame(loop);
   } catch (e) {
-    say("");
+    sayCamera("");
     stopCamera("failed");
     showCamMsg(e && e.name === "NotAllowedError"
       ? "The camera needs your permission. Tap Start camera, or use the photo button below."
@@ -1258,10 +1263,10 @@ async function pdfImages(bytes) {                                   // square-is
   return out;
 }
 async function checkStampedPdf(f, b) {
-  try { await checkStampedPdf2(f, b); } catch (e) { say("could not read that PDF (" + e.message + ")"); }   // v22: never fail silently
+  try { await checkStampedPdf2(f, b); } catch (e) { sayNote("could not read that PDF (" + e.message + ")"); }   // v22: never fail silently
 }
 async function checkStampedPdf2(f, b) {
-  say("reading the PDF…");
+  sayNote("reading the PDF…", 60);
   const meta = pdfSealData(b);
   // v35: every set of seal data the PDF holds (outside attached files), not only the first one found: a PDF changed
   // after it was made can hold one the scanner reads and another a PDF viewer shows
@@ -1288,7 +1293,7 @@ async function checkStampedPdf2(f, b) {
   }
   // v42: a scan of a printed page, say, with a part of the ring missing
   if (!meta && !drawn) for (const im of images) { drawn = withRing(decodeDamaged(im.g, im.w, im.h), im.g, im.w, im.h); if (drawn) break; }
-  if (!meta && !drawn) { say("no DigiHan seal found in that PDF"); offerLookup(f.name, b); return; }
+  if (!meta && !drawn) { sayNote("no DigiHan seal found in that PDF"); offerLookup(f.name, b); return; }
   frames = 1;
   const inside = { list: await pdfAttachments(b), from: f.name, container: { name: f.name, bytes: b, kind: "pdf", signedName: pdfSignedName(b) } };
   if (meta && drawn && DHV.hex(drawn.data) !== DHV.hex(meta))
@@ -1486,7 +1491,7 @@ let lookupFile = null;
 function offerLookup(name, bytes) { lookupFile = { name, bytes }; $("lookupBtn").classList.remove("hide"); }
 $("lookupBtn").addEventListener("click", async () => {
   const lf = lookupFile; if (!lf) return;
-  $("lookupBtn").classList.add("hide"); say("asking Nostr relays for a public record of " + lf.name + "…");
+  $("lookupBtn").classList.add("hide"); sayNote("asking Nostr relays for a public record of " + lf.name + "…", 60);
   const sha = await DHV.sha256(lf.bytes), h = DHV.hex(sha);
   let rec = null;
   const evs = await queryRelays({ kinds: [30078], "#x": [h], limit: 50 });
@@ -1494,7 +1499,7 @@ $("lookupBtn").addEventListener("click", async () => {
     const r = await DHV.readRecord(ev); if (r && DHV.hex(r.x) === h) { rec = { ...r, relay }; break; }
   }
   if (lookupFile !== lf) return;
-  if (!rec) { say(!evs.answered ? "could not look for a public record of " + lf.name + ": no relay answered"
+  if (!rec) { sayNote(!evs.answered ? "could not look for a public record of " + lf.name + ": no relay answered"
     : "no public record of " + lf.name + " was found on " + (evs.answered >= RELAYS.length ? RELAYS.map(host).join(", ") : "the " + evs.answered + " of " + RELAYS.length + " relays that answered")); return; }
   frames = 1;
   showResult({ data: rec.payload, geom: null, corrected: null }, null,
@@ -1558,7 +1563,7 @@ $("photoBtn").addEventListener("click", () => { picking = Date.now(); $("fileIn"
 $("fileIn").addEventListener("change", async ev => {
   const f = ev.target.files && ev.target.files[0];
   if (!f) return;
-  say("reading photo…"); $("lookupBtn").classList.add("hide"); lookupFile = null;
+  sayNote("reading photo…", 60); $("lookupBtn").classList.add("hide"); lookupFile = null;
   let inside = null, raw = null;                 // v17: a stamped picture: its original and files come along
   try {
     const b = raw = new Uint8Array(await f.arrayBuffer());
@@ -1576,10 +1581,10 @@ $("fileIn").addEventListener("change", async ev => {
     // v42: then for a ring with a part missing; and the notary's ring is looked for whichever way the seal was read
     const r = withRing(decodePhoto(g, w, h) || decodeInk(inkGray(d, w, h), w, h) || decodeDamagedPicture(d, w, h), g, w, h);
     if (r) showResult(r, inside);
-    else { say("no seal decoded in that photo — try closer or flatter"); if (raw) offerLookup(f.name, raw); }
+    else { sayNote("no seal decoded in that photo — try closer or flatter"); if (raw) offerLookup(f.name, raw); }
     ev.target.value = "";
   };
-  img.onerror = () => say("could not read that image");
+  img.onerror = () => sayNote("could not read that image");
   img.src = URL.createObjectURL(f);
 });
 startCamera();                                   // v13: straight to the camera, no start screen
