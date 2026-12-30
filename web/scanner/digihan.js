@@ -7,7 +7,7 @@
 // Stream: 28-bit sync 0xE769C57 || RS(123,78) codeword bits, track-major from the innermost
 // track; bit 0 starts at 12 o'clock under the key bridge and the stream runs clockwise.
 "use strict";
-const DECODER_RELEASE = "0.13.5";      // the scanner page compares this with its own release (an older copy shows up)
+const DECODER_RELEASE = "0.13.6";      // the scanner page compares this with its own release (an older copy shows up)
 
 // v0.2: 28-bit sync 0xE769C57 (low cyclic autocorrelation, runs <= 3).
 // 28 + 8*(78+45) === 1012 === ring capacity: no blank arc, spare capacity
@@ -947,7 +947,7 @@ function decodeRegistration(gray, w, h, inner) {
 //   4. the error correction, told which bytes are missing, with SPARE of its 45 left unused
 // SPARE is what keeps a false reading out: data that is not a seal passes with a chance of 1 in 2^64, or less.
 // The stamping page does not use this reading: a seal it draws must be read back by the first one.
-const SPARE = 8;
+const SPARE = 8, COARSE = 3;
 function rsDecodeMissing(cw, lost) {      // lost: which bytes are missing -> {cw, data}|null
   const free = NSYM - SPARE - lost.length;
   if (free < 0) return null;
@@ -1204,14 +1204,29 @@ function readRing(im, g, rim) {
     for (let i = 0; i < L; i++) { const x = place(a + (i + 0.43) * TURN / g.cells[0], k), z = (x / W) | 0; if (!gone[z] && !gone[(z + 1) % S] && !gone[(z + S - 1) % S]) { shown++; if ((Q[0][x] > 0 ? 1 : 0) === SYNC_BITS[i]) same++; } }
     if (shown >= 8 && same < 0.72 * shown) continue;
     // the offsets, made exact where the dots are clearest: a coarse look at the first three, then all five by small steps
-    let best = clear(a, k, 2); const k0 = k.slice();
+    // release 0.13.6: the small steps start from each of the three clearest coarse places, not only from the clearest:
+    // on a seal printed small that one can be half a degree out, and small steps do not lead from it to the right place.
+    // Each place they lead to is then read, the clearest first: the error correction has the last word, not the clearness
+    const coarse = [[clear(a, k, 2), k.slice()]];
     for (let x = -8; x <= 8; x += 4) for (let y = -8; y <= 8; y += 4) for (let z = -4; z <= 4; z += 2) {
-      const t = [k0[0] + z, k0[1] + x, k0[2] + y, 0, 0], v = clear(a, t, 2); if (v > best) { best = v; k[0] = t[0]; k[1] = t[1]; k[2] = t[2]; }
+      if (!x && !y && !z) continue;        // the place it starts from, already there
+      const t = [k[0] + z, k[1] + x, k[2] + y, 0, 0]; coarse.push([clear(a, t, 2), t]);
     }
-    best = clear(a, k, 1);
-    for (const step of [2, 1]) for (let r = 0; r < 2; r++) for (let q = 0; q < 5; q++) for (const d of [step, -step]) {
-      for (let m = 0; m < 4; m++) { k[q] += d; const s = clear(a, k, 1); if (s > best) best = s; else { k[q] -= d; break; } }
-    }
+    coarse.sort((x, y) => y[0] - x[0]);
+    const fine = coarse.slice(0, COARSE).map(([, t]) => {
+      let v = clear(a, t, 1);
+      for (const step of [2, 1]) for (let r = 0; r < 2; r++) for (let q = 0; q < 5; q++) for (const d of [step, -step]) {
+        for (let m = 0; m < 4; m++) { t[q] += d; const s = clear(a, t, 1); if (s > v) v = s; else { t[q] -= d; break; } }
+      }
+      return [v, t];
+    });
+    fine.sort((x, y) => y[0] - x[0]);
+    for (const [, t] of fine) { const r = readAt(a, t); if (r) return r; }
+  }
+  return null;
+
+  // the data when the ring starts at `a` with the offsets `k`, the error correction told what is missing -> as readRing
+  function readAt(a, k) {
     const val = [], lost = [], odd = [];
     for (let t = 0; t < g.nTracks; t++) { const C = g.cells[t]; for (let i = 0; i < C; i++) { const x = place(a + (i + 0.43) * TURN / C, k); val.push(Q[t][x]); lost.push(gone[(x / W) | 0]); odd.push(doubt[(x / W) | 0]); } }
     const cw = new Uint8Array(nBytes), missing = [], doubtful = [], rest = [];
@@ -1222,7 +1237,7 @@ function readRing(im, g, rim) {
     }
     // the missing bytes, with them those in doubt (or not), and the least clear ones (at the edge of the damage, or
     // blurred), a few at a time
-    const free = NSYM - SPARE - missing.length; if (free < 0) continue;
+    const free = NSYM - SPARE - missing.length; if (free < 0) return null;
     rest.sort((x, y) => x[0] - y[0]);
     for (const extra of doubtful.length && doubtful.length <= free ? [doubtful, []] : [[]]) {
       const left = free - extra.length, more = rest.map(x => x[1]).filter(y => !extra.includes(y));
@@ -1233,8 +1248,8 @@ function readRing(im, g, rim) {
         return { data: r.data, corrected: rest.filter(([, y]) => r.cw[y] !== cw[y]).length, missing: missing.length, scale, turn: place(a, k) * 2 * Math.PI / TURN };
       }
     }
+    return null;
   }
-  return null;
 }
 // a square frame around the ring that was read: ink along its four sides
 function hasFrame(im, rim, turn) {

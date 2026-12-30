@@ -103,6 +103,25 @@ const same = (r, p) => !!r && V.hex(r.data) === V.hex(p);
   ok(!D.decodeStill(bytes(4 * 300 * 300), 300, 300), "coloured noise: nothing is read");
 }
 
+{ // release 0.13.6: small rough prints, seen a little unevenly, whose clearest coarse place is a wrong one: each of these
+  // was not read before the second reading followed three places (found by a random search: 129 more of 2,727 were read)
+  const rough = ({ g, w: W }, by, s1, h1, s2, h2) => {
+    const o = new Uint8Array(g.length), c = W / 2;
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const r = Math.hypot(x - c, y - c), a = Math.atan2(y - c, x - c), t = a + (s1 * Math.sin(a + h1) + s2 * Math.sin(2 * a + h2)) / 57.3;
+      const u = Math.max(0, Math.min(W - 2, (c + r * Math.cos(t)) | 0)), v = Math.max(0, Math.min(W - 2, (c + r * Math.sin(t)) | 0));
+      o[y * W + x] = (g[v * W + u] + g[v * W + u + 1] + g[(v + 1) * W + u] + g[(v + 1) * W + u + 1]) / 4;
+    }
+    return { g: o.map(z => Math.max(0, Math.min(255, z + by * (rnd() + rnd() - 1)))), w: W, h: W };
+  };
+  const seeds = [1351242377, 843101698, 1104117573, 833767335, 779897275, 15006676, 1147673078, 188259849], kept = seed; let read = 0;
+  for (const at of seeds) {
+    seed = at; const p = sealData(), px = 4.6 + rnd() * 1.2, by = 60 + rnd() * 60, s1 = rnd() * 1.6, h1 = rnd() * 6.28, s2 = rnd(), h2 = rnd() * 6.28, turn = (rnd() * 360) | 0;
+    const w = rough(draw(S.buildStream(p), px, { turn }), by, s1, h1, s2, h2); if (same(D.decodeDamaged(w.g, w.w, w.h), p)) read++;
+  }
+  seed = kept; ok(read === seeds.length, "small rough prints: " + read + " of " + seeds.length);
+}
+
 // ---- a registered seal: the same part missing from both rings ----
 function grayOfPng(b) {                    // 8-bit, not interlaced, as tests/notary/make_fixtures.py writes it
   let p = 8, w, h, ch; const z = [];

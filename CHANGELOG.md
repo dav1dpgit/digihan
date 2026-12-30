@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.13.6 (2026-12-29): the ring's exact place
+
+* The second reading has to find the ring's place to a fraction of a dot. It followed only the best of its rough guesses;
+  on a seal printed small that one could be half a degree out, and the seal was not read. It now follows the best three
+  and lets the error correction judge each. Of 2,727 difficult seals drawn at random it reads 1,026, up from 897, and
+  loses none; no false reading in any test. It takes about 15 to 25 percent longer.
+* The ring's format, its error correction and the first reading are unchanged. The pages: release number only.
+
 ## v0.13.5 (2026-12-29): seals printed small
 
 * The scanner also reads the red part of a picture alone, live and in a photo: one more try at a seal that plain grey did
