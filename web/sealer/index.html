@@ -11,7 +11,7 @@
 <meta property="og:title" content="Stamp a document with DigiHan">
 <meta property="og:description" content="Stamp a document with your DigiHan seal: your private key stays on this device, the document is hashed here and uploaded only if you choose to make it public, and the seal is bookended between two Bitcoin blocks.">
 <meta property="og:url" content="https://digihan.org/seal">
-<meta property="og:image" content="https://digihan.org/link-preview-v1.png">
+<meta property="og:image" content="https://digihan.org/link-preview-v2.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A DigiHan seal: a red center with the name DigiHan, and a ring of dots">
@@ -445,7 +445,7 @@ html { scrollbar-gutter: stable; }
   </div>
 </section>
 
-<footer>stamping page v39 · release <span id="relCode">0.13.6</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
+<footer>stamping page v39 · release <span id="relCode">0.13.7</span> · format v0.5 · <a href="https://github.com/dav1dpgit/digihan" style="color:inherit">open source</a><br>A Plotzwerks project · <a style="color:inherit" href="https://plotzwerks.com">plotzwerks.com</a></footer>
 </div>
 
 <input type="file" id="artImageIn" accept="image/*">
@@ -491,7 +491,7 @@ const SITE_URL = "https://digihan.org";     // v19: shown under the seal when "A
 // v17: the page and the code it loaded must come from one release. A phone keeps a copy of the code for
 // offline use, and an open tab keeps the code it opened with; an older copy is named here, plainly,
 // instead of failing later. dhseal.js before release 0.6.2 has no RELEASE.
-const RELEASE = "0.13.6";
+const RELEASE = "0.13.7";
 if (DHS.RELEASE !== RELEASE || typeof DHP === "undefined" || DHP.RELEASE !== RELEASE) {   // v21: publish.js too
   $("relCode").textContent = RELEASE + " (its code: " + (DHS.RELEASE !== RELEASE ? DHS.RELEASE || "an older release" : typeof DHP === "undefined" ? "publish.js missing" : "publish.js " + DHP.RELEASE) + ")";
   show($("relMsg"), "bad", "This page loaded an older copy of its code (" + (DHS.RELEASE !== RELEASE ? (DHS.RELEASE ? "release " + DHS.RELEASE : "from before release 0.6.2") : typeof DHP === "undefined" ? "without publish.js" : "publish.js of release " + DHP.RELEASE) +

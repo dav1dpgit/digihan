@@ -9,7 +9,7 @@
 "use strict";
 
 const DHP = (() => {
-  const RELEASE = "0.13.6";        // the page compares this with its own release, as for dhseal.js
+  const RELEASE = "0.13.7";        // the page compares this with its own release, as for dhseal.js
   const { hex, sha256 } = DHV;
   const enc = new TextEncoder();
   const DEFAULT_SERVERS = ["https://blossom.primal.net", "https://blossom.band"];

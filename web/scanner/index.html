@@ -12,7 +12,7 @@
 <meta property="og:title" content="Confirm a DigiHan seal">
 <meta property="og:description" content="Scan a DigiHan seal with your phone's camera: see whether its signature is valid for the document, and when the document was stamped.">
 <meta property="og:url" content="https://digihan.org/scan">
-<meta property="og:image" content="https://digihan.org/link-preview-v1.png">
+<meta property="og:image" content="https://digihan.org/link-preview-v2.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A DigiHan seal: a red center with the name DigiHan, and a ring of dots">
@@ -141,7 +141,7 @@ input[type=file] { display:none; }
 
   <div class="scan-head">
     <h1>Digi<span>Han</span> · Confirm seal</h1>
-    <div class="v">scanner v47 · release <span id="relCode">0.13.6</span> · format v0.5</div>
+    <div class="v">scanner v47 · release <span id="relCode">0.13.7</span> · format v0.5</div>
   </div>
 
   <div class="scan-foot" id="foot">
@@ -245,7 +245,7 @@ function sayCamera(t) { if (Date.now() >= noteUntil) statusEl.textContent = t; }
 // v25: the page and the ring reader it loaded must come from one release. A phone keeps a copy of the code
 // for offline use, and an open tab keeps the code it opened with; an older reader is named in the header.
 // The reader before release 0.6.2 has no DECODER_RELEASE.
-const RELEASE = "0.13.6";
+const RELEASE = "0.13.7";
 if (typeof DECODER_RELEASE === "undefined" || DECODER_RELEASE !== RELEASE)
   $("relCode").textContent = RELEASE + ", but its ring reader is " + (typeof DECODER_RELEASE === "undefined" ? "older" : DECODER_RELEASE) + ": close this tab and open Confirm seal again";
 
@@ -379,7 +379,7 @@ document.addEventListener("visibilitychange", () => {
 
 
 // ---------------- signature check ----------------
-const REGISTRY_URL = "registry.json";                 // published sample registry (same site)
+const REGISTRY_URL = "registry.json";                 // the two notary examples (same site); the other samples are found like any seal
 const RELAYS = ["wss://relay.damus.io", "wss://nos.lol", "wss://relay.primal.net"];
 // Bitcoin block data for the time proofs: two block explorers are asked, and an answer they disagree on
 // is refused. (Your own node is the source that needs no trust; the Python tools take --node.)
@@ -538,7 +538,7 @@ async function checkPick(c, x) {
 // v29: who signed. A valid signature shows only that the private key of this public key signed this exact
 // document. Whose public key it is comes from somewhere else, and only three places count:
 //   a public key the person saved on this phone ("saved");
-//   a public key on digihan.org's list of sample seals ("sample");
+//   a public key on digihan.org's list of the two notary examples ("sample");
 //   a name in the public key's Nostr profile (NIP-05) that its own domain confirms (DHV.checkName).
 // A public key found only inside the file, in a registration file, on Nostr relays or through a public record was
 // put there by whoever made the seal: anyone can make a seal with the same artwork and their own keys. It is
@@ -582,7 +582,7 @@ const foundText = k => k.source === "saved on this phone" ? "public key is saved
   : /^Nostr \(/.test(k.source) ? "public key found on Nostr (" + k.source.slice(7, -1) + ")" : "public key found in " + k.source;
 const fromText = k => k.source === "saved on this phone" ? "this phone" : k.source === "digihan.org sample list" ? "digihan.org"
   : /^Nostr \(/.test(k.source) ? "the Nostr relay " + k.source.slice(7, -1) : k.source;
-const SAMPLE = "One of DigiHan's sample seals.";     // v44: known from the site's registry.json, until the sample seals are remade
+const SAMPLE = "One of DigiHan's sample seals.";     // the notary pair, on the site's registry.json until a provider's registry of notaries is published
 function keyRow(st, text, k) {
   $("k_key").textContent = "Public key from " + fromText(k) + (text === SAMPLE ? "" : KEYS_HERE);
   row("m_key", "r_signer", st, text);

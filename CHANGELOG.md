@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.13.7 (2026-12-30): the sample seals are found like any seal
+
+* The 19 ordinary sample seals on digihan.org are no longer on a list the scanner trusts. Each has a listing, a name
+  (`sample01@digihan.org`, NIP-05) and a public record with a public copy, on the same relays as anyone's seal, and the
+  scanner finds and checks them the same way. Only the two notary examples stay on the site's `registry.json`, until a
+  provider's registry of notaries is published.
+* The picture an app shows for a link to a page is drawn again with the remade first sample (`link-preview-v2.png`).
+* No change to the scanner's checks, the ring or the format. The pages: release number, link picture and comments.
+
 ## v0.13.6 (2026-12-29): the ring's exact place
 
 * The second reading has to find the ring's place to a fraction of a dot. It followed only the best of its rough guesses;

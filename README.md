@@ -9,7 +9,8 @@ reason to know. There is no account and no company in the middle. The center of
 the seal is free artwork (a signature, lettering, a crest); only the ring follows the format.
 
 **Try it:** open [digihan.org/scan](https://digihan.org/scan) on a phone and point it at any seal on
-[digihan.org](https://digihan.org). It should say **Signature valid for this file**, and **One of DigiHan's sample seals**. To make your own seal and stamp a
+[digihan.org](https://digihan.org). It should say **Signature valid for this file**, with the sample's name confirmed, such as
+`sample05@digihan.org` (seals 4 and 11 are the notary examples). To make your own seal and stamp a
 document, open [digihan.org/seal](https://digihan.org/seal): it works in any browser, phone or computer.
 
 ## What a seal proves
@@ -39,7 +40,7 @@ Nostr stamp event, which any Nostr signer app can sign.
 | Time proofs, Python and phone: "no earlier than" (block anchor) and "no later than" (OpenTimestamps) | |
 | Stamping page: make a seal and stamp any file in a browser, bookended; finish the proof later. A PNG or JPEG picture also gets a stamped copy with the seal in a corner (turned up to 15° either way, on a white disc or with a transparent background, the website under it if you choose) | |
 | Up to 21 seals on one device; private key files encrypted with Argon2id; the pages work offline once opened | |
-| Who signed: the phone shows the signer as known only for a public key you saved on it, a sample seal, or a name its own domain confirms (NIP-05); any other public key is shown as unknown, in full | |
+| Who signed: the phone shows the signer as known only for a public key you saved on it, a name its own domain confirms (NIP-05), or the two notary examples on digihan.org; any other public key is shown as unknown, in full | |
 | Private keys kept elsewhere: a Nostr signer (browser extension or app browser, NIP-07; bunker link or nostrconnect, NIP-46), a second device by QR code, or `sign_hash.py` | |
 | Optional, off by default: a public record of a stamp on Nostr, and a public copy of the stamped file on Blossom servers; the scanner finds them from a seal alone, or from the original | |
 
@@ -48,9 +49,9 @@ Nostr stamp event, which any Nostr signer app can sign.
 1. Open **Confirm seal** (digihan.org/scan) and point the camera at the seal, or use the photo button.
 2. The scanner reads the ring and looks up the signer's public key: the registration inside a stamped file you
    opened, public keys saved on the phone, then Nostr relays (it sends only the 8-byte public key id). The
-   sample seals' public keys come from the site's `registry.json` until those seals are remade.
-3. It needs the document, because the signature covers the document. For the sample seals the documents
-   are published. For anything else, tap **Check against a document…** and pick the file. It is hashed on
+   sample seals on digihan.org are found the same way; only the two notary examples come from the site's `registry.json`.
+3. It needs the document, because the signature covers the document. The sample seals have
+   public records, so it finds their documents itself. For anything else, tap **Check against a document…** and pick the file. It is hashed on
    the phone and not uploaded. A stamped PDF or stamped picture works too: the scanner finds the original
    carried inside it.
    If the signer made the stamp public, the scanner finds its public record on Nostr and downloads the public
@@ -77,7 +78,7 @@ Nostr stamp event, which any Nostr signer app can sign.
    signer as known only when:
    * you saved the public key on the phone (**Save this public key on this phone**, or **Add a signer's public
      key…**);
-   * it is one of the sample seals on digihan.org; or
+   * it is one of the two notary examples on digihan.org (seals 4 and 11); or
    * the public key's Nostr profile gives a name such as `dp@example.com` and `example.com` itself lists that
      public key under that name, at `/.well-known/nostr.json` (NIP-05).
 
